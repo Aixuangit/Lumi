@@ -3,7 +3,7 @@
 """视频产线 SDK · 单入口（接口契约 v0.2）
 
 run.py 是产线的唯一机器入口：stage 机 + 两道确认门 + 退出码。
-宿主（Easel 等）只经本文件与 questions/answers 协议调用，不碰 SDK 内部件。
+宿主（Lumi 等）只经本文件与 questions/answers 协议调用，不碰 SDK 内部件。
 
 退出码：0 完成 ｜ 1 异常 ｜ 2 门失败 ｜ 3 待审批/待作答（附 questions/*.json）
 
@@ -208,7 +208,7 @@ def st_ingest(ctx: dict) -> tuple[str, str]:
 
 
 def st_transcribe(ctx: dict) -> tuple[str, str]:
-    """转录 · 三级降级（Easel 内置改造）：
+    """转录 · 三级降级（Lumi 内置改造）：
       tier1 现成稿（--transcript）：.json 直接用；.srt/.vtt 转段级 transcript.json
       tier2 云端 ASR API（有 SILICONFLOW_API_KEY 时）
       tier3 本地 whisper large-v3（兜底，需自备/下载 3GB 模型）

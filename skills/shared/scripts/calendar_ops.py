@@ -17,11 +17,13 @@
   selftest        临时库跑全链自检。
 
 模块函数 record_publish(...) 供 publisher 脚本 import（异常安全，记录失败绝不影响发布）。
-env EASEL_CALENDAR_AUTORECORD=0 时，脚本侧自动记录被禁用（发布页由 web 自己记录，防重复）。
+env LUMI_CALENDAR_AUTORECORD=0 时，脚本侧自动记录被禁用（发布页由 web 自己记录，防重复）。
 """
 from __future__ import annotations
 
 import argparse
+from contextvars import ContextVar
+from workspace_scope import data_lock, resolve_brand
 import json
 import os
 import subprocess
@@ -32,11 +34,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 def _find_root() -> Path:
-    """定位项目根：优先 EASEL_ROOT env，否则向上找含 outputs/setup.sh 的目录。
+    """定位项目根：优先 LUMI_ROOT env，否则向上找含 outputs/setup.sh 的目录。
     兼容两种布局——项目 skills/shared/scripts/（根在 parents[3]）与 OpenClaw workspace
     拍平后的 shared/scripts/（根在 parents[2]，其 outputs 为真项目 outputs 的软链）。
     硬编码 parents[N] 两边深度不同会算错，故用标记探测。"""
-    env = os.environ.get("EASEL_ROOT")
+    env = os.environ.get("LUMI_ROOT")
     if env:
         return Path(env)
     here = Path(__file__).resolve()
@@ -48,6 +50,7 @@ def _find_root() -> Path:
 
 PROJECT_ROOT = _find_root()
 DEFAULT_DATA = PROJECT_ROOT / "outputs" / "_schedule.json"
+_CALENDAR_BRAND = ContextVar("calendar_brand", default=None)
 CST = timezone(timedelta(hours=8))
 
 CONTENT_STATUSES = {"idea", "draft", "scheduled", "published"}
@@ -70,10 +73,20 @@ def load(path: Path) -> list[dict]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return []
-    return data if isinstance(data, list) else []
+    items = data if isinstance(data, list) else []
+    brand = _CALENDAR_BRAND.get()
+    return [it for it in items if it.get("brandId") in (None, brand)] if brand else items
 
 
 def atomic_write(path: Path, items: list[dict]) -> None:
+    brand = _CALENDAR_BRAND.get()
+    if brand:
+        for item in items:
+            if item.get('brandId') not in (None, brand):
+                raise ValueError('日历条目属于其他品牌')
+            item['brandId'] = brand
+        original=json.loads(path.read_text(encoding='utf-8')) if path.exists() else []
+        items=[it for it in original if it.get('brandId') not in (None,brand)] + items
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
     try:
@@ -135,7 +148,7 @@ def _forward_publish_log(platform: str, title: str, url: str, ptype: str,
         cmd += ["--tags", tags]
     try:
         subprocess.run(cmd, capture_output=True, timeout=15,
-                       env={**os.environ, "EASEL_CALENDAR_AUTORECORD": "0"})
+                       env={**os.environ, "LUMI_CALENDAR_AUTORECORD": "0"})
     except Exception:
         pass  # 转发失败绝不影响主流程
 
@@ -145,10 +158,10 @@ def _forward_publish_log(platform: str, title: str, url: str, ptype: str,
 # --------------------------------------------------------------------------- #
 def record_publish(platform: str, title: str, url: str = "", ptype: str = "",
                    tags: str = "", note: str = "", source: str = "chat",
-                   data_path: Path | None = None, forward_log: bool = True) -> bool:
+                   data_path: Path | None = None, forward_log: bool = True, brand_id: str | None = None) -> bool:
     """追加一条已发布记录到日历底座。返回是否写入。全程异常安全。
-    env EASEL_CALENDAR_AUTORECORD=0 时直接跳过（发布页由 web 记录，防重复）。"""
-    if os.environ.get("EASEL_CALENDAR_AUTORECORD") == "0":
+    env LUMI_CALENDAR_AUTORECORD=0 时直接跳过（发布页由 web 记录，防重复）。"""
+    if os.environ.get("LUMI_CALENDAR_AUTORECORD") == "0":
         return False
     try:
         path = data_path or DEFAULT_DATA
@@ -165,9 +178,15 @@ def record_publish(platform: str, title: str, url: str = "", ptype: str = "",
             "url": url or "",
             "source": source if source in SOURCES else "chat",
         }
-        items = load(path)
-        items.append(item)
-        atomic_write(path, items)
+        owner = resolve_brand(PROJECT_ROOT, brand_id or _CALENDAR_BRAND.get(), write=True) if (brand_id or _CALENDAR_BRAND.get() or path == DEFAULT_DATA) else None
+        token = _CALENDAR_BRAND.set(owner)
+        try:
+            with data_lock(path):
+                items = load(path)
+                items.append(item)
+                atomic_write(path, items)
+        finally:
+            _CALENDAR_BRAND.reset(token)
     except Exception:
         return False  # 记录失败绝不影响发布
     if forward_log:
@@ -185,7 +204,7 @@ def cmd_record_publish(args) -> None:
                         note=args.note or "", source=args.source or "chat",
                         data_path=Path(args.data), forward_log=not args.no_log)
     print(json.dumps({"ok": ok, "skipped": not ok and
-                      os.environ.get("EASEL_CALENDAR_AUTORECORD") == "0"},
+                      os.environ.get("LUMI_CALENDAR_AUTORECORD") == "0"},
                      ensure_ascii=False))
 
 
@@ -472,9 +491,9 @@ def cmd_selftest(_a) -> None:
         assert items[0]["platform"] == "小红书" and items[0]["kind"] == "content"
         assert items[0]["source"] == "chat"
         # AUTORECORD=0 应跳过
-        os.environ["EASEL_CALENDAR_AUTORECORD"] = "0"
+        os.environ["LUMI_CALENDAR_AUTORECORD"] = "0"
         assert record_publish("douyin", "不该写", data_path=data, forward_log=False) is False
-        del os.environ["EASEL_CALENDAR_AUTORECORD"]
+        del os.environ["LUMI_CALENDAR_AUTORECORD"]
         assert len(load(data)) == 1, "AUTORECORD=0 未生效"
         # add-event + import 幂等
         ev_date = (today + timedelta(days=3)).isoformat()
@@ -533,6 +552,7 @@ def _run(argv, stdin=None):
 # --------------------------------------------------------------------------- #
 def build_parser():
     p = argparse.ArgumentParser(description="统一内容日历底座（确定性读写/读回）")
+    p.add_argument("--brand-id", help="品牌 ID，缺省使用迁移默认品牌")
     p.add_argument("--data", default=str(DEFAULT_DATA), help="_schedule.json 路径")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -588,7 +608,16 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    args.func(args)
+    if args.cmd == 'selftest':
+        args.func(args)
+        return
+    owner = resolve_brand(PROJECT_ROOT, args.brand_id, write=args.cmd not in ('list','upcoming','context')) if (args.brand_id or Path(args.data) == DEFAULT_DATA) else None
+    token = _CALENDAR_BRAND.set(owner)
+    try:
+        with data_lock(Path(args.data)):
+            args.func(args)
+    finally:
+        _CALENDAR_BRAND.reset(token)
 
 
 if __name__ == "__main__":

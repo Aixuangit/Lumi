@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """云端语音转录 API（硅基流动 · OpenAI 兼容）→ transcript.json。
 
-【Easel 内置改造 · 三级转录 tier2】
+【Lumi 内置改造 · 三级转录 tier2】
 无字幕稿、又不想下 3GB 本地 whisper 时，调云端 ASR。默认硅基流动 XingChenGSR。
 
 鉴权/配置全从环境变量读（key 绝不写进代码/命令/仓库）:
@@ -44,7 +44,7 @@ def audio_duration(path: str) -> float:
 
 
 def build_multipart(fields: dict, file_field: str, file_path: str) -> tuple[bytes, str]:
-    boundary = "----EaselASR" + uuid.uuid4().hex
+    boundary = "----LumiASR" + uuid.uuid4().hex
     crlf = b"\r\n"
     buf = bytearray()
     for name, value in fields.items():

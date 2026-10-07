@@ -139,4 +139,4 @@ layer: general
   - 显示 outputs/ 下所有素材，不做画像筛选
   - 附注："如提供账号 Profile（含 identity.md / platforms.md），可按账号和平台维度管理素材"
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

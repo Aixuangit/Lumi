@@ -2,18 +2,18 @@
 """migrate_outputs.py — 把存量 outputs/ 收敛到统一目录规约（安全、可预览）.
 
 背景：早期各 SKILL / agent 各写各的，outputs/ 下产物目录结构不一、缺元数据、
-中间件与成品混放。本脚本把每个项目目录**增量回填** `.easel.json` 展示头
+中间件与成品混放。本脚本把每个项目目录**增量回填** `.lumi.json` 展示头
 （供前端「内容库」富展示），可选把公认中间件挪进 `assets/`。
 
 目录规约（详见 docs/SKILL-SPEC.md / manifest.py）：
   outputs/<主题>/
-    .easel.json   唯一元数据（展示头 + 编排 steps，隐藏）
+    .lumi.json   唯一元数据（展示头 + 编排 steps，隐藏）
     <成品>           用户要发/读的最终文件放项目根
     assets/          中间件：frames/clips/构建脚本/原始素材/草稿/重复文件
 
 安全原则：
   - 默认 --dry-run：只打印计划、不改动。
-  - --apply：只**增量回填** .easel.json 展示头（纯新增字段，不覆盖已有值、不动文件）。
+  - --apply：只**增量回填** .lumi.json 展示头（纯新增字段，不覆盖已有值、不动文件）。
   - --apply --reorganize：额外把公认中间件 mv 进 assets/（保守清单，逐条打印）。
   - **本脚本绝不 rm 任何文件**（删测试残渣走 scripts/cleanup_outputs.sh，由用户手动跑）。
 
@@ -35,9 +35,9 @@ import tempfile
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
-PROJECT_ROOT = Path(os.environ.get("EASEL_ROOT") or Path(__file__).resolve().parents[1])
+PROJECT_ROOT = Path(os.environ.get("LUMI_ROOT") or Path(__file__).resolve().parents[1])
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
-MANIFEST_NAME = ".easel.json"
+MANIFEST_NAME = ".lumi.json"
 CST = timezone(timedelta(hours=8))
 # 非 _ 前缀的历史系统目录（归因层数据），不是内容项目 → 迁移跳过（与 web/app.py 对齐）
 SYSTEM_TOPLEVEL_DIRS = {"analytics"}
@@ -301,7 +301,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("cmd", nargs="?", default="run",
                    help="run（默认，扫描/回填）| selftest")
     p.add_argument("--topic", help="只处理某个项目目录")
-    p.add_argument("--apply", action="store_true", help="真正回填 .easel.json 展示头（否则 dry-run）")
+    p.add_argument("--apply", action="store_true", help="真正回填 .lumi.json 展示头（否则 dry-run）")
     p.add_argument("--reorganize", action="store_true", help="额外把中间件挪进 assets/（与 --apply 连用）")
     return p
 

@@ -32,7 +32,7 @@ def load_env_file(path: str) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "EaselOpenAIMaaSAdapter/1.0"
+    server_version = "LumiOpenAIMaaSAdapter/1.0"
 
     def send_json(self, status: int, payload: dict) -> None:
         encoded = json.dumps(payload, ensure_ascii=False).encode()

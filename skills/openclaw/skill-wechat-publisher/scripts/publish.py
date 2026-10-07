@@ -177,8 +177,8 @@ def _session_publish_html(html_content, cover_path, title, digest="", author="",
     # 每次发布遗留一个空的 wechat_images_XXXX/）。用 uuid 取随机名即可。
     html_tmp = base / f".session_{uuid.uuid4().hex}.html"
     html_tmp.write_text(html_content, encoding="utf-8")
-    # 默认直连（mp 为国内站）；受限网络可用 EASEL_PROXY / https_proxy 指定正向代理
-    proxy = _os.environ.get("EASEL_PROXY") or _os.environ.get("https_proxy") or ""
+    # 默认直连（mp 为国内站）；受限网络可用 LUMI_PROXY / https_proxy 指定正向代理
+    proxy = _os.environ.get("LUMI_PROXY") or _os.environ.get("https_proxy") or ""
     cmd = [sys.executable, str(shared / "weixin_mp_stats.py"), "publish", "--proxy", proxy,
            "--html", str(html_tmp), "--cover", str(cover_path), "--title", title,
            "--digest", digest or "", "--author", author or ""]

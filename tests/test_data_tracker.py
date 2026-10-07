@@ -12,7 +12,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/openclaw/skill-data-track
 
 
 def load_module():
-    spec = importlib.util.spec_from_file_location("easel_data_tracker", SCRIPT)
+    spec = importlib.util.spec_from_file_location("lumi_data_tracker", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)

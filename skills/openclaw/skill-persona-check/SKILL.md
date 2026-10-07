@@ -37,7 +37,7 @@ layer: publish
 ## 输入
 
 - **待检查内容**：文案文本或产物路径
-- **Profile**：通过 `=== EASEL ACCOUNT PROFILE ===` 标记注入，或指定画像名称
+- **Profile**：通过 `=== LUMI ACCOUNT PROFILE ===` 标记注入，或指定画像名称
 
 ## 输出
 
@@ -77,7 +77,7 @@ layer: publish
 
 ### Step 1 — 解析 Profile 画像
 
-1. 检测是否有 Profile 上下文（`=== EASEL ACCOUNT PROFILE ===` 标记）
+1. 检测是否有 Profile 上下文（`=== LUMI ACCOUNT PROFILE ===` 标记）
 2. **无 Profile** → 直接输出提示信息并终止：
    ```
    未检测到账号 Profile，无法进行人设一致性检查。
@@ -154,6 +154,6 @@ layer: publish
 ## Profile 感知
 
 - **有 Profile**：从 Profile 提取完整人设特征，进行全维度对比。这是本 SKILL 的标准工作模式。
-- **无 Profile**：**无法工作**。直接提示用户创建 Profile，说明所需内容（style、tone、personality），并终止执行。本 SKILL 是 Easel 中唯一强制要求 Profile 的 SKILL。
+- **无 Profile**：**无法工作**。直接提示用户创建 Profile，说明所需内容（style、tone、personality），并终止执行。本 SKILL 是 Lumi 中唯一强制要求 Profile 的 SKILL。
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

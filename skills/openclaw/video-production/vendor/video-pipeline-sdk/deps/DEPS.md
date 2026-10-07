@@ -1,6 +1,6 @@
 # 前置依赖清单（DEPS）
 
-> 2026-09-16 · 本机已验证版本为准；Linux 分支待补（Easel 部署时再对）
+> 2026-09-16 · 本机已验证版本为准；Linux 分支待补（Lumi 部署时再对）
 
 ## 运行时依赖
 
@@ -28,6 +28,6 @@ powershell -ExecutionPolicy Bypass -File deps/bootstrap.ps1
 
 ## 待办
 
-- [ ] Linux 分支脚本（Easel 部署用）：apt 装 nodejs/ffmpeg/python3；`--gl=angle` 视环境切换
+- [ ] Linux 分支脚本（Lumi 部署用）：apt 装 nodejs/ffmpeg/python3；`--gl=angle` 视环境切换
 - [ ] chrome-headless-shell 离线携带策略
 - [x] whisper 模型下载脚本入 tools（`tools/fetch_whisper_model.py`，hf-mirror 直拉）

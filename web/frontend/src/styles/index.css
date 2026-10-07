@@ -111,8 +111,7 @@ body {
   width: 30px; height: 30px;
   border-radius: 9px;
   display: block;
-  object-fit: cover;
-  box-shadow: 0 5px 14px rgba(51, 66, 148, 0.1);
+  object-fit: contain;
 }
 
 .persona-select {
@@ -1376,3 +1375,10 @@ textarea.field { resize: vertical; min-height: 90px; }
 .model-dd .dd-pull:disabled { opacity: .6; cursor: default; }
 .settings-overlay .model-cell .fetch-err { color: var(--red, #dc2626); font-size: 12px; flex: 0 0 auto; cursor: help; }
 
+
+.chat-model-picker { display:flex; align-items:center; gap:6px; min-width:0; }
+.chat-model-picker select { max-width:210px; padding:5px 24px 5px 9px; border:1px solid var(--border); border-radius:9px; background:var(--bg-elev); color:var(--text); font:inherit; font-size:12px; cursor:pointer; }
+.chat-model-picker select:disabled { opacity:.65; cursor:default; }
+.chat-model-picker span { font-size:11px; color:var(--text-secondary); }
+.chat-model-error { margin:4px 10px; color:var(--red); font-size:12px; }
+@media(max-width:600px) { .chat-model-picker select { max-width:155px; } .composer-hint { display:none; } }

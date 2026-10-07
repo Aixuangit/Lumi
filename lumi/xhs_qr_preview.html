@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>lumi · 小红书扫码发布</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f6;color:#222}main{max-width:480px;margin:auto;padding:20px 20px 130px;background:white;min-height:100vh;box-sizing:border-box}img,video{width:100%;border-radius:12px;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}footer{position:fixed;bottom:0;background:white;left:0;right:0;padding:16px;text-align:center;border-top:1px solid #ddd}button{border:0;border-radius:12px;background:#ff2442;color:white;padding:14px 24px;font-size:16px;cursor:pointer}button:disabled{opacity:.5}p{font-size:14px;line-height:1.6}#message{color:#555}#guide{background:#fff1db;padding:12px;border-radius:12px}</style></head>
+<body><main><p>lumi · 手机扫码发布</p><!--MEDIA--><h2><!--TITLE--></h2><pre><!--CONTENT--></pre><p id="guide" hidden>请点击右上角菜单，选择“在浏览器打开”。iPhone 建议使用 Safari，安卓使用系统浏览器或 Chrome。</p><p id="message">请确认素材和文案，再打开小红书。电脑需保持运行，手机和电脑需在同一 Wi-Fi。</p></main><footer><button id="launch">打开小红书</button><p>请在 App 内检查内容并确认发布</p></footer>
+<script>
+const note = /*NOTE_DATA*/;
+function iosTopics(text) {
+  return text.replace(/(^|[\s])#([^\s#\[\]，。！？,!?]+)/g, (all, prefix, name, offset, whole) =>
+    whole.slice(offset + all.length, offset + all.length + 5) === '[话题]#' ? all : prefix + '#' + name + '[话题]#');
+}
+function buildXhsRoute(note, ua, platform = '', touchPoints = 0) {
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (platform === 'MacIntel' && touchPoints > 1);
+  if (ios) {
+    const attach = {note_title: note.title, note_text: iosTopics(note.content), note_text_v2: {content: iosTopics(note.content)}, now_edit_info: {tti_open_keyboard: false}};
+    if (note.type === 'video') attach.video_resources = {video_url: note.video};
+    else { attach.image_resources = note.images.map(url => ({image_url: url, url, imageUrl: url, uri: url})); attach.images = note.images; }
+    const schema = 'xhsdiscover://post_new_note?attach=' + encodeURIComponent(JSON.stringify(attach)) + '&page=' + encodeURIComponent(JSON.stringify({page_type: note.type === 'video' ? 'video_publish' : 'photo_publish'})) + '&source=' + encodeURIComponent(JSON.stringify({type: 'system_album_other', externalSource: 'rednote_publish_direct', extraInfo: {subType: 'external_app'}}));
+    return 'https://oia.xiaohongshu.com/oia?deeplink=' + encodeURIComponent(schema);
+  }
+  if (!/Android|Adr/i.test(ua)) return null;
+  const info = {title: {value: note.title}, content: {value: note.content}};
+  if (note.type === 'video') info.video_info = {video: {uri: null, url: note.video}};
+  else info.image_info = note.images.map(url => ({uri: null, url}));
+  const data = {note_info: info, share_type: 'note', sdk_version: '1.0.0', third_app_package: 'system_album_other', third_app_version: '1.0.0', share_session_id: String(Date.now()) + Math.random().toString(36).slice(2), did: '', start_share_timestamp: Date.now(), fromJsSdk: false};
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  return 'xhsdiscover://share_sdk?data=' + encodeURIComponent(btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')));
+}
+const ua = navigator.userAgent;
+const message = document.getElementById('message');
+const launch = document.getElementById('launch');
+const embedded = /MicroMessenger|wxwork|WeCom|Weibo|DingTalk|AlipayClient|;\s*wv\b/i.test(ua);
+if (embedded) document.getElementById('guide').hidden = false;
+function checkExpiry() {if (Date.now() >= note.expiresAt * 1000) {launch.disabled = true; message.textContent = '二维码已过期，请在电脑重新生成。'; return true;} return false;}
+checkExpiry(); setInterval(checkExpiry, 1000);
+launch.addEventListener('click', () => {
+  if (checkExpiry()) return;
+  if (embedded) {document.getElementById('guide').hidden = false; return;}
+  const url = buildXhsRoute(note, ua, navigator.platform, navigator.maxTouchPoints);
+  if (!url) {message.textContent = '请用 iPhone 或安卓手机浏览器打开此页面。'; return;}
+  message.textContent = '正在请求打开小红书，请在 App 内检查内容。';
+  // Keep navigation in the user gesture; Safari requires an explicit anchor click.
+  const link = document.createElement('a'); link.href = url; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => {if (!document.hidden) message.textContent = '若未打开，请确认已安装小红书并使用系统浏览器。若素材未带入，可能是 App 无法读取局域网素材，请检查本地网络权限；此页面不代表发布成功。';}, 2500);
+});
+</script></body></html>

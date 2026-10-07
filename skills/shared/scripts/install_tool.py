@@ -371,12 +371,12 @@ try {
         $raw  = ''
         $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
     }
-    $want = $env:EASEL_NEW_DIR.TrimEnd('\', '/')
+    $want = $env:LUMI_NEW_DIR.TrimEnd('\', '/')
     foreach ($p in ($raw -split ';')) {
         if ($p -and $p.TrimEnd('\', '/') -eq $want) { exit 3 }
     }
     $sep = if ($raw -and -not $raw.EndsWith(';')) { ';' } else { '' }
-    $key.SetValue('Path', ($raw + $sep + $env:EASEL_NEW_DIR), $kind)
+    $key.SetValue('Path', ($raw + $sep + $env:LUMI_NEW_DIR), $kind)
     exit 0
 } finally { $key.Close() }
 """
@@ -397,7 +397,7 @@ def _ensure_user_path(d: str) -> str:
         proc = subprocess.run(
             [ps, "-NoProfile", "-Command", _PS_APPEND_USER_PATH],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=60, env={**os.environ, "EASEL_NEW_DIR": d})
+            timeout=60, env={**os.environ, "LUMI_NEW_DIR": d})
         return {0: "changed", 3: "present"}.get(proc.returncode, "fail")
     except Exception:  # noqa: BLE001
         return "fail"

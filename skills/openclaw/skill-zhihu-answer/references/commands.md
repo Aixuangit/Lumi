@@ -49,7 +49,7 @@ python skills/shared/scripts/zhihu_answer.py \
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 
-PROFILE_DIR = Path.home() / ".easel-browser-profiles" / "ZhihuProfile"
+PROFILE_DIR = Path.home() / ".lumi-browser-profiles" / "ZhihuProfile"
 
 def check(url):
     with sync_playwright() as p:

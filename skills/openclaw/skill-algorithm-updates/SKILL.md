@@ -129,4 +129,4 @@ layer: discover
 ## 自研说明
 
 > 与 skill-cross-platform-diff 的区别：cross-platform-diff 分析平台间的**静态特征**差异，本 SKILL 追踪**动态规则**变化。
-> 自研溯源与核心差异化见同目录 `EASEL-META.md`。
+> 自研溯源与核心差异化见同目录 `LUMI-META.md`。

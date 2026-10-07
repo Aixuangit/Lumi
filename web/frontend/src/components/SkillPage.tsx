@@ -1,3 +1,4 @@
+import PageTitle from './PandaDecor';
 import { useState, useEffect, useMemo } from 'react';
 import type { ComponentType } from 'react';
 import { fetchSkills } from '../lib/api';
@@ -86,7 +87,7 @@ export default function SkillPage({ persona }: SkillPageProps) {
   return (
     <div className="skills-page">
       <div className="skills-page-head">
-        <h1 className="page-title">技能库</h1>
+        <PageTitle>技能库</PageTitle>
         <p className="page-subtitle">
           共 {skills.length} 个技能，按流水线层分区浏览。点卡片查看说明、就地运行；
           标 <span className="badge badge-warn" style={{ padding: '1px 7px' }}>需 API</span> 的需先配置密钥

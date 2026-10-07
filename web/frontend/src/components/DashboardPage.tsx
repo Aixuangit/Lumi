@@ -1,3 +1,4 @@
+import PageTitle from './PandaDecor';
 import { useState, useEffect } from 'react';
 import {
   fetchTrends, fetchSchedule, fetchOutputs, fetchAccounts, fetchIdeas,
@@ -48,7 +49,7 @@ export default function DashboardPage({ persona, gatewayStatus, onNavigate, onUs
   const [anaPlats, setAnaPlats] = useState<AnalyticsPlatform[]>([]);
   const [anaSel, setAnaSel] = useState('');
   const [anaData, setAnaData] = useState<Record<string, AccountAnalytics | 'loading' | 'error'>>(() => {
-    try { return JSON.parse(localStorage.getItem('easel_analytics') || '{}'); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem('lumi_analytics') || '{}'); } catch { return {}; }
   });
   const [anaWin, setAnaWin] = useState<'last' | 'day' | 'week' | 'month' | 'year'>('week');
   // whoami 自愈：登录态以真实 profile 为准（与账号页共享 localStorage 缓存）
@@ -84,7 +85,7 @@ export default function DashboardPage({ persona, gatewayStatus, onNavigate, onUs
     fetchAccountAnalytics(platform)
       .then((r) => setAnaData((d) => {
         const next = { ...d, [platform]: r };
-        try { localStorage.setItem('easel_analytics', JSON.stringify(next)); } catch { /* quota */ }
+        try { localStorage.setItem('lumi_analytics', JSON.stringify(next)); } catch { /* quota */ }
         return next;
       }))
       .catch(() => setAnaData((d) => ({ ...d, [platform]: 'error' as const })));
@@ -119,7 +120,7 @@ export default function DashboardPage({ persona, gatewayStatus, onNavigate, onUs
   return (
     <div className="page-scroll dash-page">
       <div className="dash-hero">
-        <h1 className="page-title" style={{ fontSize: 26 }}>{greet} 👋</h1>
+        <PageTitle style={{ fontSize: 26 }}>{greet} 👋</PageTitle>
         <p className="page-subtitle">
           {gatewayStatus === 'connected' ? '一切就绪。' : '⚠ 网关未连接。'}
           {persona ? ` 当前画像「${persona}」。` : ' 通用模式——指定画像效果更好。'}
@@ -214,7 +215,7 @@ export default function DashboardPage({ persona, gatewayStatus, onNavigate, onUs
         {/* 创作数据（归因层）：选平台自动拉取登录账号的粉丝/获赞/关注 + 多窗口增长 + 近7日环比 + 最新笔记 */}
         <div className="card dash-card dash-card-wide">
           <div className="dash-card-head">
-            <span><IconAccounts size={16} /> 创作数据</span>
+            <span><IconAccounts size={16} /> 创作数据（平台共享）</span>
             {anaSel && anaData[anaSel] && anaData[anaSel] !== 'loading' && (
               <button className="dash-more" onClick={() => runAna(anaSel)}>刷新 →</button>
             )}

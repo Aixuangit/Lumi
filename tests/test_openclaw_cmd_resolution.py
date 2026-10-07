@@ -3,7 +3,7 @@
 背景（实机复现）：npm 全局前缀被设为用户目录（官方推荐的免 sudo 装法
 `npm config set prefix ~/.npm-global`）时，node 在系统路径、openclaw 装在
 `<prefix>/lib/node_modules/openclaw/openclaw.mjs` —— 原实现的三个候选路径
-全部落空，于是 `easel chat/skill/ping` 全部抛 FileNotFoundError，而 gateway
+全部落空，于是 `lumi chat/skill/ping` 全部抛 FileNotFoundError，而 gateway
 其实跑得好好的（用户被误导成"没装 openclaw"）。
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from easel import openclaw_cmd as oc  # noqa: E402
+from lumi import openclaw_cmd as oc  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -42,7 +42,7 @@ def _fake_tree(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def test_npm_prefix_env_var_resolves_openclaw(tmp_path, monkeypatch):
-    """EASEL_NPM_GLOBAL_PREFIX / npm_config_prefix 指向的布局应被识别。"""
+    """LUMI_NPM_GLOBAL_PREFIX / npm_config_prefix 指向的布局应被识别。"""
     prefix, node = _fake_tree(tmp_path)
     monkeypatch.setattr(oc.shutil, "which", lambda c: str(node) if c == "node" else None)
     monkeypatch.setenv("npm_config_prefix", str(prefix))
@@ -55,7 +55,7 @@ def test_npm_prefix_env_var_resolves_openclaw(tmp_path, monkeypatch):
 def test_explicit_env_override_wins(tmp_path, monkeypatch):
     prefix, node = _fake_tree(tmp_path)
     monkeypatch.setattr(oc.shutil, "which", lambda c: str(node) if c == "node" else None)
-    monkeypatch.setenv("EASEL_NPM_GLOBAL_PREFIX", str(prefix))
+    monkeypatch.setenv("LUMI_NPM_GLOBAL_PREFIX", str(prefix))
     cmd = oc.openclaw_base_cmd()
     assert str(prefix) in cmd[1]
 

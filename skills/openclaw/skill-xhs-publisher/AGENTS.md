@@ -26,4 +26,4 @@ python ../../shared/scripts/xhs_publish.py publish --exec --headed ...   # 首�
   参考源），不要散改流程逻辑；先 `--headed` 观察再改。
 - 反检测：脚本已内置 `--disable-blink-features=AutomationControlled` + 逐字符输入 + zh-CN；
   新增交互优先用 Playwright 原生动作，避免可被检测的大段 JS 注入。
-- 安全：禁止提交真实 Cookie / 账号令牌；登录态在 `~/.easel-browser-profiles/`，不入库。
+- 安全：禁止提交真实 Cookie / 账号令牌；登录态在 `~/.lumi-browser-profiles/`，不入库。

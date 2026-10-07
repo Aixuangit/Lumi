@@ -20,7 +20,7 @@ layer: produce
 
 ## 配置（执行前必读）
 
-> **配置检查路径铁律**：先 `cd` 到 `AGENTS.md` 末尾给出的 Easel 项目根，确认当前目录有 `.env` 和 `skills/shared/scripts/ai_image.py`，再运行下列命令。不得在 OpenClaw workspace 用 `./shared/scripts/...` 检查，也不得用 `env` / `printenv` 代替读取项目 `.env`；否则会把已配置的 `IMG_BASE_URL`/Key 误判为缺失。
+> **配置检查路径铁律**：先 `cd` 到 `AGENTS.md` 末尾给出的 Lumi 项目根，确认当前目录有 `.env` 和 `skills/shared/scripts/ai_image.py`，再运行下列命令。不得在 OpenClaw workspace 用 `./shared/scripts/...` 检查，也不得用 `env` / `printenv` 代替读取项目 `.env`；否则会把已配置的 `IMG_BASE_URL`/Key 误判为缺失。
 
 需在项目根目录 `.env` 中设置三项（脚本从当前目录向上自动查找 `.env`）：
 
@@ -29,6 +29,9 @@ layer: produce
 | `IMG_BASE_URL` | API 根地址 | `OPENAI_BASE_URL` / `OPENAI_API_BASE` / `BASE_URL` |
 | `IMG_MODEL` | 图片模型名 | `OPENAI_IMAGE_MODEL` / `IMAGE_MODEL` / `OPENAI_MODEL` |
 | `IMG_API_KEY` | API key | `OPENAI_API_KEY` / `API_KEY` |
+| `IMG_WATERMARK` | Seedream 水印开关，默认 `false`；可设 `true` | — |
+
+Seedream 同步调用文生图、图生图和参考图变体统一走 `/images/generations`，参考图放 JSON `image` 字段，并默认传 `watermark: false`。此默认值保存在脚本中，跨会话复用，不依赖提示词。`--watermark` / `--no-watermark` 可覆盖环境设置；其他模型不发送此字段。Seedream 不支持 OpenAI 的 `--mask`，不要切换到 `/images/edits`。多张生成逐张调用，保留实际计费张数。
 
 支持两类服务，脚本按 `base_url` 自动检测（也可 `--mode sync|async` 强制）：
 
@@ -65,6 +68,8 @@ python skills/shared/scripts/ai_image.py text2img \
 
 ### 3. 图生图 / 图像编辑 img2img
 
+需要整张重新生成（如小红书图文复刻）时加 `--require-new-image`：下载后检查与所有输入图的字节、像素和结构相似性；相同或疑似近乎未变的结果退出码为 3，保留到 `assets/unchanged-*` 并记录 `comparison.json`。此检查需要 Pillow，不自动付费重试。`different` 仍须视觉验收；明确局部修改时不使用整张重生成门禁，检查指定区域即可。
+
 基于一张输入图 + 指令生成新图（OpenAI 走 `/images/edits` multipart，可选 `--mask` 局部编辑；apimart 把输入图作参考图走生成端点）：
 
 ```bash
@@ -94,7 +99,7 @@ python skills/shared/scripts/ai_image.py variations \
 
 ## Profile 感知
 
-有账号 Profile（`=== EASEL ACCOUNT PROFILE ===`）时，把品牌视觉风格（配色 / 调性 / 元素偏好）融入 Prompt，保持系列图统一；无 Profile 时按用户描述走通用生成。
+有账号 Profile（`=== LUMI ACCOUNT PROFILE ===`）时，把品牌视觉风格（配色 / 调性 / 元素偏好）融入 Prompt，保持系列图统一；无 Profile 时按用户描述走通用生成。
 
 ## 常见问题
 

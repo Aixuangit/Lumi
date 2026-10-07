@@ -96,4 +96,4 @@ layer: produce
 - **有 Profile**：从 `style.md` 读取账号的惯用风格偏好，作为目标风格的微调参考；从 `identity.md` 读取品牌调性，确保改写后仍符合品牌边界
 - **无 Profile**：直接按用户指定的目标风格改写，不做品牌约束
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

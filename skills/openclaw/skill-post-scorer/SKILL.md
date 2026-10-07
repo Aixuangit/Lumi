@@ -64,7 +64,7 @@ Execute /skill-post-scorer
 
 按优先级获取表现数据：
 
-1. **Profile 中的历史数据**：检查 `=== EASEL ACCOUNT PROFILE ===` 标记，读取 `performance_data` 路径指向的历史帖子数据
+1. **Profile 中的历史数据**：检查 `=== LUMI ACCOUNT PROFILE ===` 标记，读取 `performance_data` 路径指向的历史帖子数据
 2. **用户提供数据**：询问用户是否有历史帖子导出数据（各平台创作者中心/后台可导出 CSV/Excel，或整理成 JSON 数组）
 3. **通用基准**：以上都没有时，使用 `references/fallback-benchmarks.md` 中的基准数据
 

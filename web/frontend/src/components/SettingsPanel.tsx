@@ -1,3 +1,4 @@
+import { PandaSticker } from './PandaDecor';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
@@ -167,7 +168,7 @@ export default function SettingsPanel({ onClose }: Props) {
   // localStorage 里按 baseUrl 存的拉取结果（7 天过期），初始化时一次性读入。
   const [modelCache, setModelCache] = useState<Record<string, { models: string[]; fetchedAt: number }>>(() => {
     try {
-      const raw = localStorage.getItem('easel_model_lists');
+      const raw = localStorage.getItem('lumi_model_lists');
       return raw ? JSON.parse(raw) : {};
     } catch { return {}; }
   });
@@ -206,7 +207,7 @@ export default function SettingsPanel({ onClose }: Props) {
       if (d.models.length) {
         setModelCache((c) => {
           const next = { ...c, [d.baseUrl]: { models: d.models, fetchedAt } };
-          try { localStorage.setItem('easel_model_lists', JSON.stringify(next)); } catch { /* 忽略 */ }
+          try { localStorage.setItem('lumi_model_lists', JSON.stringify(next)); } catch { /* 忽略 */ }
           return next;
         });
       }
@@ -546,7 +547,7 @@ export default function SettingsPanel({ onClose }: Props) {
       <div className="settings-panel" role="dialog" aria-modal="true" aria-label="设置">
         <div className="settings-head">
           <div>
-            <h2 className="settings-title">设置</h2>
+            <h2 className="settings-title">设置 <PandaSticker /></h2>
             <div className="settings-sub">模型配置 · 环境安装 · 更多设置</div>
           </div>
           <div className="settings-actions">

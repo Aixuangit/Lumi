@@ -39,11 +39,11 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "ENV_FILE", env_file)
     monkeypatch.setattr(web, "_openclaw_provider_creds",
                         lambda: {"myproxy": ("https://good.example.com/v1", "sk-fake-custom")})
-    # openclaw.json 也必须隔离：_sync_openclaw_chat 直连 Path.home()/'.openclaw-easel'/openclaw.json，
+    # openclaw.json 也必须隔离：_sync_openclaw_chat 直连 Path.home()/'.openclaw-lumi'/openclaw.json，
     # 不隔离就会把夹具值写进用户真配置（models[0].id / baseUrl / apiKey），跑完 pytest 主模型与
     # provider 目录失配，对话报 Unknown model（issue #62）。重定向 home 根一次覆盖所有运行时路径。
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    oc_dir = tmp_path / ".openclaw-easel"
+    oc_dir = tmp_path / ".openclaw-lumi"
     oc_dir.mkdir()
     (oc_dir / "openclaw.json").write_text(json.dumps({
         "models": {"providers": {"openai": {
@@ -163,7 +163,7 @@ def test_rebase_without_new_key_rejected(client, channel, row):
 def test_local_gateway_user_is_not_locked_out(client, monkeypatch):
     """这道闸不能把本地网关用户一起关在外面。
 
-    网关模式下 openclaw.json 存的 baseUrl 是 127.0.0.1:8890（真实上游在 easel-models.yaml），
+    网关模式下 openclaw.json 存的 baseUrl 是 127.0.0.1:8890（真实上游在 lumi-models.yaml），
     面板显示/回传的却是上游地址 —— 两者天生不等，闸按「换址」判就会让网关用户连改个模型都
     保存不了。而且 _sync_openclaw_chat 那边本来就不改网关的 baseUrl，不存在拿旧 Key 打新地址。
     """
@@ -309,9 +309,9 @@ def test_ready_probe_hits_chat_completions_not_models():
     """探针不能打 /v1/models：那个路径会被网关控制台 SPA 的 catch-all 接走，端点没开也返回
     200（body 是 HTML 首页），于是只要网关活着就恒为 True —— 等于没探，每轮对话直接撞 404。
 
-    探针的 **端口** 同样不能写死：Easel 用 --profile easel，OpenClaw 对非默认 profile
-    分配的端口不是 18789（easel → 37289），写死就恒探不通、对话悄悄退回 CLI 冷启动路径。
-    所以 URL 一律走 easel/gateway_endpoint 解析。"""
+    探针的 **端口** 同样不能写死：Lumi 用 --profile lumi，OpenClaw 对非默认 profile
+    分配的端口不是 18789（lumi → 49236），写死就恒探不通、对话悄悄退回 CLI 冷启动路径。
+    所以 URL 一律走 lumi/gateway_endpoint 解析。"""
     import inspect
     # 去掉 docstring 再比 —— 注释里本来就要写清为什么不能探 /v1/models
     body = inspect.getsource(web._gateway_http_ready).split('"""')[-1]
@@ -319,7 +319,7 @@ def test_ready_probe_hits_chat_completions_not_models():
     assert "127.0.0.1" not in body
     assert "/v1/models" not in body
 
-    from easel.gateway_endpoint import chat_completions_url
+    from lumi.gateway_endpoint import chat_completions_url
     assert chat_completions_url().endswith("/v1/chat/completions")
 
 

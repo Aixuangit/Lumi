@@ -8,7 +8,7 @@ layer: produce
 ---
 
 # AI 短剧制作（横屏/竖屏微短剧，多集）
-> **配置检查路径铁律**：整条流水线开始前先 `cd` 到 `AGENTS.md` 末尾给出的 Easel 项目根，确认 `.env` 与 `skills/shared/scripts/` 存在。生图、视频、配音配置必须从这里运行注册表/`check`；不得在 OpenClaw workspace 使用 `./shared/scripts/...`，不得用 `env` / `printenv` 判定缺少 `IMG_BASE_URL`、`VOICE_BASE_URL` 或 Key。发现缺项先核对 `pwd`，回项目根并显式传 `--env-file .env` 重查。
+> **配置检查路径铁律**：整条流水线开始前先 `cd` 到 `AGENTS.md` 末尾给出的 Lumi 项目根，确认 `.env` 与 `skills/shared/scripts/` 存在。生图、视频、配音配置必须从这里运行注册表/`check`；不得在 OpenClaw workspace 使用 `./shared/scripts/...`，不得用 `env` / `printenv` 判定缺少 `IMG_BASE_URL`、`VOICE_BASE_URL` 或 Key。发现缺项先核对 `pwd`，回项目根并显式传 `--env-file .env` 重查。
 ## ⛔ 三条铁律（最容易翻车，动手前先记死）
 
 1. **每镜必须「图生视频」成动态片段——绝不能拿静态图冒充。** 关键帧图(frame)只是 I2V 的**首帧**，必须再用 **ai-video-gen `image2video`** 驱动成会动的 `clip`。跳过这步 = 一堆静态图配音，垃圾。合成前 `storyboard` 会**硬拦**只有 frame 没 clip 的镜头。
@@ -197,4 +197,4 @@ progress.json           逐集/逐镜生成进度（控费、断点续跑）
 - **有 Profile**：`platforms.md` 只用于给出画幅建议，仍须用户确认；`style.md` 融进统一视觉风格前缀与配色；`identity.md` 定题材调性；`preferences.md` 红线过滤（暴力/软色情/价值观）。
 - **无 Profile**：先问横版/竖版、题材/集数/单集时长与风格偏好；**时长不预设固定值**（用户不指定就按题材节奏定，别硬套某个分钟数）。
 
-> 开源方法论溯源见 `EASEL-META.md`。
+> 开源方法论溯源见 `LUMI-META.md`。

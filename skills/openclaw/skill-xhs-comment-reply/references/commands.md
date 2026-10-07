@@ -76,7 +76,7 @@ python skills/shared/scripts/xhs_comment.py reply \
 - `--replied-file`：记录已成功回复的 comment id，**重跑自动跳过**已回复的，避免重复打扰。
 - `--gap`：每条回复之间间隔秒数（默认 4，防风控）。
 - 首次或疑似改版：加 `--headed` 观察一遍再 headless 批量。
-- 排错：`EASEL_COMMENT_DEBUG=1 python ... reply ...` 会把点击后/输入后截图存到
+- 排错：`LUMI_COMMENT_DEBUG=1 python ... reply ...` 会把点击后/输入后截图存到
   `outputs/_login/comment-*.png`。
 
 ## 2b. 删除评论 delete（默认 dry-run，确认后 --exec；不可恢复）
@@ -103,7 +103,7 @@ python skills/shared/scripts/xhs_comment.py delete \
 - **删除不可恢复** → 必须先 dry-run 给用户确认，再 `--exec`。
 - `--content` 强烈建议：同一人多条评论时靠内容片段精确命中，避免误删。
 - 删完可重新 `fetch` 核对该评论是否已消失。
-- 排错：`EASEL_COMMENT_DEBUG=1` 会把菜单/确认弹窗截图 + DOM 存到 `outputs/_login/`，据此校准
+- 排错：`LUMI_COMMENT_DEBUG=1` 会把菜单/确认弹窗截图 + DOM 存到 `outputs/_login/`，据此校准
   `SELECTORS["comment_more"]` / `DELETE_MENU_TEXTS` / `CONFIRM_TEXTS`（集中维护，勿散改）。
 
 ## 3. 与 comment-insights 串联（先抓后析）

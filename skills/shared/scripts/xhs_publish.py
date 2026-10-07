@@ -125,7 +125,7 @@ def _abspaths(csv: str | None) -> list[str]:
 
 
 def _profile_dir(base: str | None) -> Path:
-    root = Path(base).expanduser() if base else Path.home() / ".easel-browser-profiles"
+    root = Path(base).expanduser() if base else Path.home() / ".lumi-browser-profiles"
     return root / PROFILE_NAME
 
 
@@ -134,7 +134,7 @@ def _cloak_executable() -> Path | None:
 
     无头 Playwright Chromium 会被小红书 300012；同一出口下 Cloak 无头已实测能出码。
     """
-    override = (os.environ.get("EASEL_CLOAK_BROWSER") or "").strip()
+    override = (os.environ.get("LUMI_CLOAK_BROWSER") or "").strip()
     if override:
         p = Path(override).expanduser()
         return p if p.is_file() else None
@@ -149,7 +149,7 @@ class _ProfileLock:
     """同一份 XiaohongshuProfile 不能同时开两个 Cloak：账号页 whoami 和登录会把内核打成 exit 21。"""
 
     def __init__(self, profile: Path):
-        self.path = profile / ".easel.lock"
+        self.path = profile / ".lumi.lock"
         self.fd: int | None = None
 
     def acquire(self, timeout_s: float) -> None:
@@ -264,7 +264,7 @@ def _proxy(explicit: str | None, disable: bool) -> str | None:
     if explicit:
         return explicit
     return os.environ.get("https_proxy") or os.environ.get("http_proxy") \
-        or os.environ.get("EASEL_PROXY")
+        or os.environ.get("LUMI_PROXY")
 
 
 # --------------------------------------------------------------------------- #
@@ -427,7 +427,7 @@ def _wait_publish_clickable(page, timeout_s: int = 15):
 
 def _diag_after_publish(page) -> str:
     """点发布后失败时，抓屏幕上可见的弹框/报错/toast 文案，供排错。
-    截图默认不存（正常使用不截图）；排错时设 EASEL_PUBLISH_DEBUG=1 才会存失败截图。"""
+    截图默认不存（正常使用不截图）；排错时设 LUMI_PUBLISH_DEBUG=1 才会存失败截图。"""
     bits = []
     for sel in (".d-modal", "[role=dialog]", "[class*=modal]", "[class*=dialog]",
                 ".d-message", ".d-toast", "[class*=toast]", "[class*=error]", "[class*=tip]"):
@@ -440,7 +440,7 @@ def _diag_after_publish(page) -> str:
         except Exception:
             pass
     shot = ""
-    if os.environ.get("EASEL_PUBLISH_DEBUG"):
+    if os.environ.get("LUMI_PUBLISH_DEBUG"):
         try:
             out = PROJECT_ROOT / "outputs" / "_login" / "xhs-publish-fail.png"
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -726,7 +726,7 @@ def cmd_login(a) -> int:
                     else:
                         login_state.write_status(sf, "qr_ready", "二维码已就绪，请扫码", qr=str(qr_out))
                     print(f"📱 二维码已保存：{qr_out}")
-                    print("   用小红书 App 扫码登录。若走 Easel Web UI，可在 outputs 里查看这张图。")
+                    print("   用小红书 App 扫码登录。若走 Lumi Web UI，可在 outputs 里查看这张图。")
                     print("   （二维码有时效，约几分钟；过期请重跑 login）")
                 print(f"⏳ 等待扫码确认（最长 {timeout_s}s）...", file=sys.stderr)
 
@@ -973,7 +973,7 @@ def cmd_selftest(_a) -> int:
     assert cloak is None or cloak.is_file()
     import shutil
     import tempfile
-    tmp = Path(tempfile.mkdtemp(prefix="easel-xhs-lock-"))
+    tmp = Path(tempfile.mkdtemp(prefix="lumi-xhs-lock-"))
     try:
         held = _ProfileLock(tmp)
         held.acquire(1)
@@ -1009,7 +1009,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd")
 
     def add_common(p):
-        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.easel-browser-profiles）")
+        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.lumi-browser-profiles）")
         p.add_argument("--proxy", help="外网代理（默认取 env，小红书是外网需代理）")
         p.add_argument("--no-proxy", action="store_true", help="禁用代理")
 

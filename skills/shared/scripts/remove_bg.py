@@ -29,7 +29,7 @@ import os
 import sys
 from pathlib import Path
 
-_DEFAULT_PROXY = os.environ.get("EASEL_PROXY", "")  # lab 在 .env 设 EASEL_PROXY；不设则不走代理
+_DEFAULT_PROXY = os.environ.get("LUMI_PROXY", "")  # lab 在 .env 设 LUMI_PROXY；不设则不走代理
 _MODELS = ["u2net", "u2netp", "u2net_human_seg", "isnet-general-use", "silueta"]
 
 

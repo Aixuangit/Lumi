@@ -76,4 +76,4 @@ python skills/shared/scripts/calendar_ops.py record-publish --platform 小红书
 - 有 Profile：`platform` 可从 `platforms.md` 主平台推断；`context` 的断更提醒结合账号主平台更有意义。
 - 无 Profile：覆盖全部记录，不做账号过滤。
 
-> 自研溯源与参考见同目录 `EASEL-META.md`。
+> 自研溯源与参考见同目录 `LUMI-META.md`。

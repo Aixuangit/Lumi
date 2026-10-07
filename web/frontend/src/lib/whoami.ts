@@ -2,7 +2,7 @@
 // 避免对同一平台在 TTL 内重复起 headless 浏览器。缓存落 localStorage，条目带 ts。
 import { accountWhoami, type AccountWhoami } from './api';
 
-const KEY = 'easel_whoami';
+const KEY = 'lumi_whoami';
 export const WHOAMI_TTL_MS = 600_000; // 10 分钟，与后端 WHOAMI_TTL 对齐
 
 export type WhoamiEntry = AccountWhoami & { ts: number };

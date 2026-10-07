@@ -1,6 +1,6 @@
 # 内容支柱比例与发布频率
 
-> Easel 策划层关于"支柱比例"和"发布频率"的**唯一数据源**。`skill-content-strategy`（定义支柱理论时引用比例基线）、`skill-content-calendar`（排期时套用比例和频率）共同引用本文件，避免各写一份、数字打架。
+> Lumi 策划层关于"支柱比例"和"发布频率"的**唯一数据源**。`skill-content-strategy`（定义支柱理论时引用比例基线）、`skill-content-calendar`（排期时套用比例和频率）共同引用本文件，避免各写一份、数字打架。
 
 ---
 

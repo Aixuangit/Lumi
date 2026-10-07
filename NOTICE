@@ -1,0 +1,20 @@
+Lumi — derived from Easel
+
+Lumi is a fork and modified derivative of https://github.com/ZJU-REAL/Easel,
+with upstream history retained. The inherited baseline is commit 40f08d9.
+This independently maintained derivative is not an official Easel release
+and does not imply endorsement by the upstream authors or their institutions.
+
+Original Easel code and assets remain attributed to their original authors.
+The Apache License, Version 2.0 is retained in LICENSE. Bundled third-party
+components remain subject to their respective licenses and notices.
+See docs/ACKNOWLEDGMENTS.md for the inherited third-party acknowledgments.
+
+Modifications in this distribution include Lumi naming and UI, a local MV3
+browser clipper, a persistent reference library and snapshots, brand profiles
+and workspaces, reference-to-chat imports, reference note recreation guidance,
+publication draft imports, media previews, and a Xiaohongshu mobile QR bridge.
+These modifications are described in README.md and recorded in Git history.
+
+README screenshots use synthetic demonstration data and media. Existing
+upstream showcase assets are not presented as original Lumi creations.

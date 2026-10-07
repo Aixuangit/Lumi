@@ -142,4 +142,4 @@ layer: publish
 - **有 Profile**：读取 `platforms.md` 确定目标平台，启用平台特有检查项；读取 `style.md` 辅助判断封面风格是否匹配；读取 `identity.md` 检查账号名称等信息完整性
 - **无 Profile**：只做通用完整性检查（Step 2），跳过平台特有检查；报告中附注"如提供账号 Profile（含平台信息），可启用平台特有检查项"
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

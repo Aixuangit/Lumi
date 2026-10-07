@@ -20,7 +20,7 @@ layer: publish
 | 依赖 | 说明 |
 |------|------|
 | playwright + chromium 内核 | 本环境已装（`xhs_publish.py check` 验证） |
-| 已扫码登录 | `login` 把二维码抠成 PNG（默认 `outputs/_login/xhs-login-qrcode.png`，Web UI 可看）→ 扫码 → cookie 持久化到 `~/.easel-browser-profiles/XiaohongshuProfile` |
+| 已扫码登录 | `login` 把二维码抠成 PNG（默认 `outputs/_login/xhs-login-qrcode.png`，Web UI 可看）→ 扫码 → cookie 持久化到 `~/.lumi-browser-profiles/XiaohongshuProfile` |
 | 干净网络 IP | 小红书对机房/代理出口报「安全限制·IP存在风险」拦在登录前；需家宽/干净 IP 代理，或在正常网络登录后拷贝登录态目录复用 |
 
 ## 能力范围

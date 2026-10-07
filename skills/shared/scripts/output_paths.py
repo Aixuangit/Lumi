@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single source of truth for Easel output paths."""
+"""Single source of truth for Lumi output paths."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def _discover_root() -> Path:
-    configured = os.environ.get("EASEL_ROOT", "").strip()
+    configured = os.environ.get("LUMI_ROOT", "").strip()
     if configured:
         return Path(configured).expanduser().resolve()
     for parent in (Path(__file__).resolve().parent, *Path(__file__).resolve().parents):
@@ -17,7 +17,7 @@ def _discover_root() -> Path:
         if outputs.exists():
             # The OpenClaw workspace exposes outputs as a symlink to the project.
             return outputs.resolve().parent
-    raise RuntimeError("找不到 Easel 项目根；请设置 EASEL_ROOT")
+    raise RuntimeError("找不到 Lumi 项目根；请设置 LUMI_ROOT")
 
 
 PROJECT_ROOT = _discover_root()
@@ -35,11 +35,11 @@ SYSTEM_FILES = {"_ideas.json", "_publish.log", "_schedule.json"}
 
 
 class OutputPathError(ValueError):
-    """Raised when a path violates the Easel outputs layout."""
+    """Raised when a path violates the Lumi outputs layout."""
 
 
 def validate_output_path(
-    value: str | os.PathLike[str], *, allow_system: bool = False, create_parent: bool = False,
+    value: str | os.PathLike[str], *, allow_system: bool = False, create_parent: bool = False, brand_id: str | None = None,
 ) -> Path:
     """Return an absolute safe output path following the project layout.
 
@@ -70,6 +70,11 @@ def validate_output_path(
         if top.casefold() in GENERIC_PROJECT_NAMES:
             raise OutputPathError(f"项目目录名过于泛化: {top}")
 
+    if brand_id and not top.startswith('_'):
+        from workspace_scope import resolve_brand
+        resolve_brand(PROJECT_ROOT, brand_id, write=True)
+        if not top.startswith(brand_id + '-'):
+            raise OutputPathError('项目目录不属于当前品牌')
     if create_parent:
         resolved.parent.mkdir(parents=True, exist_ok=True)
     return resolved
@@ -77,7 +82,7 @@ def validate_output_path(
 
 def validate_project_dir(value: str | os.PathLike[str], *, create: bool = False) -> Path:
     """Validate ``outputs/<human-readable-topic>/`` itself."""
-    marker = Path(value) / ".easel-path-check"
+    marker = Path(value) / ".lumi-path-check"
     path = validate_output_path(marker).parent
     if create:
         path.mkdir(parents=True, exist_ok=True)
@@ -85,11 +90,12 @@ def validate_project_dir(value: str | os.PathLike[str], *, create: bool = False)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="校验 Easel outputs 路径规约")
+    parser = argparse.ArgumentParser(description="校验 Lumi outputs 路径规约")
     parser.add_argument("path")
+    parser.add_argument("--brand-id")
     parser.add_argument("--system", action="store_true", help="允许已注册的系统路径")
     args = parser.parse_args()
-    print(validate_output_path(args.path, allow_system=args.system))
+    print(validate_output_path(args.path, allow_system=args.system, brand_id=args.brand_id))
     return 0
 
 

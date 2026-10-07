@@ -115,6 +115,7 @@ export const SKILL_DISPLAY_NAMES: Record<string, string> = {
   'video-to-article': '视频转图文',
   'voice-clone': '声音克隆',
   'xhs-note-creator': '小红书图文总入口',
+  'xhs-note-recreate': '小红书图文复刻',
 };
 
 export function displayName(raw: string): string {

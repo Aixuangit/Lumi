@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """字幕（SRT / WebVTT）→ transcript.json（段级，兼容 transcribe.py 结构）。
 
-【Easel 内置改造 · 三级转录 tier1】
+【Lumi 内置改造 · 三级转录 tier1】
 口播剧/成片常自带带时间轴的字幕；有它就不必跑本地 whisper，也不必调 API。
 把每条字幕转成一个 segment（start/end/text）；words 用整段近似（无词级时间轴时的降级）。
 

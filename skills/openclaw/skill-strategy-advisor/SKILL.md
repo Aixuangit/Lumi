@@ -154,4 +154,4 @@ layer: attribute
 - 不输出画像微调部分
 - 建议用户创建 Profile 以获得更精准的策略迭代
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

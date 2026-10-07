@@ -23,6 +23,12 @@ export const IconOutputs = ({ size, className, strokeWidth }: P) => (
     <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
   </svg>
 );
+export const IconReferences = ({ size, className, strokeWidth }: P) => (
+  <svg {...svg(size, strokeWidth)} className={className}>
+    <path d="M12 5c-3-2-7-2-10-1v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z" />
+    <path d="M12 5v15M5 8h4M15 8h4M5 12h4M15 12h4" />
+  </svg>
+);
 export const IconAccounts = ({ size, className, strokeWidth }: P) => (
   <svg {...svg(size, strokeWidth)} className={className}>
     <circle cx="7.5" cy="15.5" r="4.5" />

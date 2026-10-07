@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """manifest.py — 层间产物契约（确定性读写）.
 
-Easel 纵向编排（发现/策划/制作/发布/归因）跨层时，上游产物路径与关键结论
+Lumi 纵向编排（发现/策划/制作/发布/归因）跨层时，上游产物路径与关键结论
 过去只靠 agent「凝练」口传，无结构化传递。本脚本把每层步骤登记到
-`outputs/<主题>/.easel.json`，让下游用 `latest` 直接取上游结论/产物，
+`outputs/<主题>/.lumi.json`，让下游用 `latest` 直接取上游结论/产物，
 不必重新推导。契约见 docs/SKILL-SPEC.md。
 
 Schema:
@@ -34,7 +34,7 @@ Schema:
 
 **目录布局规约**：一个内容项目 = `outputs/<主题>/` 一个目录；成品（用户要发/读的
 最终文件）放项目根，中间件（frames/clips/构建脚本/原始素材/草稿/重复文件）进
-`assets/` 子目录；`.easel.json` 是本项目唯一元数据（隐藏）。系统状态一律
+`assets/` 子目录；`.lumi.json` 是本项目唯一元数据（隐藏）。系统状态一律
 `_` 前缀目录（_login/_publish/_analytics/_scratch…）。
 
 子命令:
@@ -43,11 +43,14 @@ Schema:
   read     打印整份 manifest
   latest   取最近一步（可按 --layer 过滤），供下游读上游
 
-数据文件默认 <项目根>/outputs/<主题>/.easel.json，可用 --data 覆盖。
+数据文件默认 <项目根>/outputs/<主题>/.lumi.json，可用 --data 覆盖。
 """
 from __future__ import annotations
 
 import argparse
+import re
+from contextvars import ContextVar
+from workspace_scope import resolve_brand
 import json
 import os
 import sys
@@ -55,12 +58,13 @@ import tempfile
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
-# PROJECT_ROOT：优先 EASEL_ROOT env（gateway/CLI 注入），否则按 __file__ 上溯。
+# PROJECT_ROOT：优先 LUMI_ROOT env（gateway/CLI 注入），否则按 __file__ 上溯。
 # ⚠️ 本脚本会被 sync.sh 拍平复制到 workspace/shared/scripts/，那里 __file__ 上溯会
 # 算成 ~/.openclaw（少一层 skills/），产物会写错地方——故 env 兜底不可省。
-PROJECT_ROOT = Path(os.environ.get("EASEL_ROOT") or Path(__file__).resolve().parents[3])
+PROJECT_ROOT = Path(os.environ.get("LUMI_ROOT") or Path(__file__).resolve().parents[3])
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
-MANIFEST_NAME = ".easel.json"
+MANIFEST_NAME = ".lumi.json"
+_MANIFEST_BRAND = ContextVar("manifest_brand", default=None)
 CST = timezone(timedelta(hours=8))
 LAYERS = ("discover", "plan", "produce", "publish", "attribute", "general")
 STATUSES = ("done", "failed")
@@ -79,11 +83,13 @@ def _now_iso() -> str:
 
 
 def manifest_path(topic: str | None, data_override: str | None) -> Path:
-    """--data 优先；否则按主题落到 outputs/<主题>/.easel.json。"""
+    """--data 优先；否则按主题落到 outputs/<主题>/.lumi.json。"""
     if data_override:
         return Path(data_override)
     if not topic:
         sys.exit("错误：需要 --topic 或 --data 之一")
+    if _MANIFEST_BRAND.get() and not topic.startswith(_MANIFEST_BRAND.get() + '-'):
+        topic = _MANIFEST_BRAND.get() + '-' + topic
     return OUTPUTS_DIR / topic / MANIFEST_NAME
 
 
@@ -105,6 +111,13 @@ def load(path: Path) -> dict:
 
 
 def atomic_write(path: Path, data: dict) -> None:
+    owner = _MANIFEST_BRAND.get()
+    match = re.match(r'^([a-f0-9]{32})-', path.parent.name)
+    owner = owner or (match[1] if match else None)
+    if owner:
+        if data.get('brandId') not in (None, owner):
+            raise ValueError('作品属于其他品牌')
+        data['brandId'] = owner
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
     try:
@@ -237,7 +250,7 @@ def _selftest() -> int:
     from contextlib import redirect_stdout
 
     with tempfile.TemporaryDirectory() as td:
-        mp = str(Path(td) / ".easel.json")
+        mp = str(Path(td) / ".lumi.json")
 
         def run(argv):
             buf = io.StringIO()
@@ -326,7 +339,7 @@ def _selftest() -> int:
         assert c != 0, "非法 kind 应报错（argparse choices 拦）"
 
         # 11) meta 可先于 record 建新主题（自动初始化）
-        mp2 = str(Path(td) / "sub" / ".easel.json")
+        mp2 = str(Path(td) / "sub" / ".lumi.json")
         c, _ = run(["meta", "--data", mp2, "--topic", "新主题", "--title", "T"])
         assert c == 0, "meta 应能初始化新主题"
         assert json.loads(run(["read", "--data", mp2])[1])["title"] == "T"
@@ -340,6 +353,7 @@ def _selftest() -> int:
 # --------------------------------------------------------------------------- #
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="层间产物契约（确定性读写）")
+    p.add_argument("--brand-id")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("record", help="追加一步")
@@ -388,7 +402,17 @@ def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
     if args.cmd == "selftest":
         sys.exit(_selftest())
-    args.func(args)
+    owner = resolve_brand(PROJECT_ROOT,args.brand_id,write=args.cmd in ('record','meta')) if args.brand_id else None
+    token = _MANIFEST_BRAND.set(owner)
+    try:
+        if owner and args.data:
+            path=Path(args.data).resolve()
+            rel=path.relative_to(OUTPUTS_DIR.resolve())
+            if not rel.parts[0].startswith(owner+'-'):
+                raise ValueError('作品目录不属于当前品牌')
+        args.func(args)
+    finally:
+        _MANIFEST_BRAND.reset(token)
 
 
 if __name__ == "__main__":

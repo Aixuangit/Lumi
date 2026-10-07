@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Easel</title>
-<link rel="icon" type="image/png" href="easel-icon-transparent.png">
+<title>Lumi</title>
+<link rel="icon" type="image/svg+xml" href="lumi-icon.svg">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;--mono:"SF Mono","JetBrains Mono",monospace}
@@ -45,7 +45,7 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;opacity:.03;ba
 @keyframes gradShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
 
 /* 标题辉光 */
-.hero h1::after{content:'Easel';position:absolute;top:0;left:0;right:0;font-size:inherit;font-weight:inherit;letter-spacing:inherit;line-height:inherit;text-align:center;background:linear-gradient(135deg,#7c5aff,#00c8ff,#ff5caa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:blur(40px);opacity:.4;pointer-events:none;z-index:-1}
+.hero h1::after{content:'Lumi';position:absolute;top:0;left:0;right:0;font-size:inherit;font-weight:inherit;letter-spacing:inherit;line-height:inherit;text-align:center;background:linear-gradient(135deg,#7c5aff,#00c8ff,#ff5caa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:blur(40px);opacity:.4;pointer-events:none;z-index:-1}
 
 .g2{color:rgba(255,255,255,.2);letter-spacing:-.02em}
 
@@ -289,7 +289,7 @@ h2{font-size:3.5rem;font-weight:750;letter-spacing:-.04em;line-height:1.1;margin
   <div class="hero-content">
     <div class="hero-pill"><span class="hero-pill-glow"></span>AI-Powered Content Workflow</div>
     <h1>
-      <span class="g1">Easel</span>
+      <span class="g1">Lumi</span>
       <span class="line2 g2">for Creators</span>
     </h1>
     <p class="hero-p">给社媒创作者一个<strong>「越用越懂我」</strong>的 AI 内容工厂<br>从热点发现到成片发布，全链路个性化生产</p>
@@ -303,7 +303,7 @@ h2{font-size:3.5rem;font-weight:750;letter-spacing:-.04em;line-height:1.1;margin
     <div class="tag">Problem</div>
     <h2>通用 AI 对创作者<br>是<span class="g1">半成品</span></h2>
     <p class="sub">
-      今天一个博主想用 AI 做内容，要在蝉妈妈找热点、ChatGPT 写脚本、剪映剪视频、Canva 做封面，然后手动适配小红书竖屏、B站横屏、抖音 15 秒节奏——每个环节断开，每次从零开始。GPT Work 和 Claude Cowork 确实强大，但它们是通用 Agent，<strong>不知道你的账号是什么风格、受众喜欢什么、哪些词在小红书会被限流</strong>。Easel 把这些通用能力特化到社媒场景，用用户画像把所有环节串起来。
+      今天一个博主想用 AI 做内容，要在蝉妈妈找热点、ChatGPT 写脚本、剪映剪视频、Canva 做封面，然后手动适配小红书竖屏、B站横屏、抖音 15 秒节奏——每个环节断开，每次从零开始。GPT Work 和 Claude Cowork 确实强大，但它们是通用 Agent，<strong>不知道你的账号是什么风格、受众喜欢什么、哪些词在小红书会被限流</strong>。Lumi 把这些通用能力特化到社媒场景，用用户画像把所有环节串起来。
     </p>
   </div>
 </section>
@@ -423,17 +423,17 @@ h2{font-size:3.5rem;font-weight:750;letter-spacing:-.04em;line-height:1.1;margin
       <div class="cmp-card glass">
         <div class="cmp-vs">vs 剪映 AI</div>
         <div class="cmp-h">可编程 vs 黑盒</div>
-        <div class="cmp-p">剪映不可编程，不知道你是谁。Easel 是可编程管线 + 账号记忆——同样做一条视频，Easel 做出来的像你的风格。</div>
+        <div class="cmp-p">剪映不可编程，不知道你是谁。Lumi 是可编程管线 + 账号记忆——同样做一条视频，Lumi 做出来的像你的风格。</div>
       </div>
       <div class="cmp-card glass">
         <div class="cmp-vs">vs GPT Work / Cowork</div>
         <div class="cmp-h">社媒专精 vs 通用</div>
-        <div class="cmp-p">通用 Agent 不知道小红书禁什么词。Easel 把社媒 know-how 编码进 SKILL，这是通用 Agent 做不了的事。</div>
+        <div class="cmp-p">通用 Agent 不知道小红书禁什么词。Lumi 把社媒 know-how 编码进 SKILL，这是通用 Agent 做不了的事。</div>
       </div>
       <div class="cmp-card glass">
         <div class="cmp-vs">vs 蝉妈妈</div>
         <div class="cmp-h">洞察→行动 距离为零</div>
-        <div class="cmp-p">蝉妈妈帮你看数据，Easel 帮你用数据。「对比表格收藏率高」不是一个数字，是下次脚本里自动多加一张表格。</div>
+        <div class="cmp-p">蝉妈妈帮你看数据，Lumi 帮你用数据。「对比表格收藏率高」不是一个数字，是下次脚本里自动多加一张表格。</div>
       </div>
     </div>
   </div>
@@ -459,7 +459,7 @@ h2{font-size:3.5rem;font-weight:750;letter-spacing:-.04em;line-height:1.1;margin
     <h2>每个创作者身边的<span class="g1">内容搭档</span></h2>
     <div class="vision">
       <p class="vision-text">
-        Easel 的终局不是一个工具，是<strong>每个创作者身边的内容搭档</strong>。它了解你的风格、知道你的受众、记得你的成功和失败、跟踪平台的变化。创作者不需要学 AI、不需要写 prompt，只需要说「帮我做下一条」。真正为自媒体博主设计的产品——不是通用 AI 加个皮肤，是从第一天就只为创作者服务的。
+        Lumi 的终局不是一个工具，是<strong>每个创作者身边的内容搭档</strong>。它了解你的风格、知道你的受众、记得你的成功和失败、跟踪平台的变化。创作者不需要学 AI、不需要写 prompt，只需要说「帮我做下一条」。真正为自媒体博主设计的产品——不是通用 AI 加个皮肤，是从第一天就只为创作者服务的。
       </p>
     </div>
   </div>
@@ -468,7 +468,7 @@ h2{font-size:3.5rem;font-weight:750;letter-spacing:-.04em;line-height:1.1;margin
 <!-- FOOTER -->
 <footer class="foot">
   <div class="w">
-    <div class="foot-logo">✦ Easel</div>
+    <div class="foot-logo">✦ Lumi</div>
     <div class="foot-info">
       李鼎铭 · lidingming@xiaohongshu.com
     </div>

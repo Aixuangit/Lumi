@@ -144,7 +144,7 @@ ffmpeg (video-editing 技能): 剪辑拼接
 
 ## Profile 感知
 
-检测 `=== EASEL ACCOUNT PROFILE ===` 标记。
+检测 `=== LUMI ACCOUNT PROFILE ===` 标记。
 
 **有 Profile 时**：
 - 从 Profile 读取品牌视觉风格（颜色、字体、logo）应用到视频模板

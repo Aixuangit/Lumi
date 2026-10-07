@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""视频产线 · Easel 薄壳（只转发，不做业务逻辑）
+"""视频产线 · Lumi 薄壳（只转发，不做业务逻辑）
 
-把宿主（Easel）与视频产线 SDK（独立接口）焊在一起的最小转发器：
+把宿主（Lumi）与视频产线 SDK（独立接口）焊在一起的最小转发器：
 - 调用 SDK 的 pipeline/run.py（唯一入口，契约见 SDK 的 INTERFACE.md）
 - 运行态统一放 <base>/<时间戳>/（默认 <工作区>/outputs/视频产线）
 - 退出码透传：0 完成 ｜ 2 门失败 ｜ 3 待作答/待审批 ｜ 1 异常
@@ -40,7 +40,7 @@ def find_sdk(args) -> Path:
         cands.append(args.sdk)
     if os.environ.get("VIDEO_PIPELINE_SDK"):
         cands.append(os.environ["VIDEO_PIPELINE_SDK"])
-    # 内置 SDK（随 Easel 进仓，默认自包含）：本脚本在 .../video-production/scripts/，
+    # 内置 SDK（随 Lumi 进仓，默认自包含）：本脚本在 .../video-production/scripts/，
     # SDK 在 .../video-production/vendor/video-pipeline-sdk/。作 --sdk/env 之后的首选。
     cands.append(str(Path(__file__).resolve().parent.parent / "vendor" / "video-pipeline-sdk"))
     cands += [
@@ -59,28 +59,28 @@ def find_sdk(args) -> Path:
 def _workspace_root() -> Path:
     """agent 实际读写的 workspace。
 
-    不能写死：OpenClaw 的默认布局变过（2026.6.x 是 ~/.openclaw/workspace-easel，2026.9.x 起是
-    ~/.openclaw-easel/workspace）。写死其一，在另一个版本上产物就落进 agent 不读的目录，而
+    不能写死：OpenClaw 的默认布局变过（2026.6.x 是 ~/.openclaw/workspace-lumi，2026.9.x 起是
+    ~/.openclaw-lumi/workspace）。写死其一，在另一个版本上产物就落进 agent 不读的目录，而
     mkdir 照样成功、这里照样报路径 —— 用户只会发现「内容库里没有」（issue #19 的技能层版本）。
-    优先走 Easel 的统一解析器；本文件也会被同步进 workspace 单独跑，那时 import 不到，
+    优先走 Lumi 的统一解析器；本文件也会被同步进 workspace 单独跑，那时 import 不到，
     退化成「两套布局里挑一个已经有东西的」，再不行才按新布局。
     """
-    override = os.environ.get("EASEL_OPENCLAW_WORKSPACE")
+    override = os.environ.get("LUMI_OPENCLAW_WORKSPACE")
     if override:
         return Path(override)
     for root in (Path(__file__).resolve().parents[4], Path.cwd()):
-        if (root / "easel" / "openclaw_workspace.py").is_file():
+        if (root / "lumi" / "openclaw_workspace.py").is_file():
             try:
                 sys.path.insert(0, str(root))
-                from easel.openclaw_workspace import workspace_dir
+                from lumi.openclaw_workspace import workspace_dir
                 return workspace_dir()
             except Exception:  # noqa: BLE001 — 解析器不可用就退化，别把产线拖死
                 break
-    for cand in (Path.home() / ".openclaw-easel" / "workspace",
-                 Path.home() / ".openclaw" / "workspace-easel"):
+    for cand in (Path.home() / ".openclaw-lumi" / "workspace",
+                 Path.home() / ".openclaw" / "workspace-lumi"):
         if (cand / "skills").is_dir():
             return cand
-    return Path.home() / ".openclaw-easel" / "workspace"
+    return Path.home() / ".openclaw-lumi" / "workspace"
 
 
 def find_base(args) -> Path:
@@ -135,7 +135,7 @@ def finish(code: int, extra_state: str | None = None):
 
 
 def post_deliver(base: Path, rd: Path):
-    """交付后收尾（宿主专属）：抽封面帧 + 更新内容库项目卡 .easel.json。"""
+    """交付后收尾（宿主专属）：抽封面帧 + 更新内容库项目卡 .lumi.json。"""
     try:
         st = json.loads((rd / "run-state.json").read_text(encoding="utf-8"))
         outd = Path(st.get("out_dir") or "")
@@ -146,7 +146,7 @@ def post_deliver(base: Path, rd: Path):
         cover = outd / "cover.png"
         if not cover.is_file():
             cexec(["ffmpeg", "-y", "-ss", "2", "-i", str(final), "-frames:v", "1", str(cover)])
-        meta_p = base / ".easel.json"
+        meta_p = base / ".lumi.json"
         meta = {}
         if meta_p.is_file():
             try:
@@ -176,7 +176,7 @@ def post_deliver(base: Path, rd: Path):
 # ---------------------------------------------------------------- commands --
 
 def report_transcription_tiers(sdk: Path) -> None:
-    """打印三级转录策略可用性（Easel 内置改造）。"""
+    """打印三级转录策略可用性（Lumi 内置改造）。"""
     print("转录三级策略（优先级从上到下）：")
     print("  tier1 现成稿  ：start 时给 --transcript（.srt/.vtt 自动转段级，.json 直接用）— 有则最省")
     key_on = bool(os.environ.get("SILICONFLOW_API_KEY", "").strip())
@@ -279,7 +279,7 @@ def cmd_answer(args) -> int:
         print("用法：answer --id <问题id> --values <value[,value]> [--notes ...]", file=sys.stderr)
         return finish(1)
     rec = {"id": args.id, "values": values, "notes": args.notes or "",
-           "answered_by": "easel-agent", "answered_at": now_iso()}
+           "answered_by": "lumi-agent", "answered_at": now_iso()}
     (rd / "answers").mkdir(exist_ok=True)
     (rd / "answers" / f"{args.id}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"已写入作答：{args.id} = {values}")
@@ -317,7 +317,7 @@ def cmd_status(args) -> int:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="视频产线 Easel 薄壳（转发 run.py）")
+    ap = argparse.ArgumentParser(description="视频产线 Lumi 薄壳（转发 run.py）")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--sdk", help="视频产线 SDK 路径")
     common.add_argument("--base", help="运行态根目录")

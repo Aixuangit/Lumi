@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 视频产线 SDK · 依赖自检与安装（Linux · Easel 内置版）
+# 视频产线 SDK · 依赖自检与安装（Linux · Lumi 内置版）
 # 用法: bash deps/bootstrap.sh
 # 说明: 只装渲染引擎依赖（Remotion node_modules）；转录默认走三级策略
 #       （SRT → 硅基流动 API → 本地 whisper），本地 whisper 模型仅在兜底时才需下载。
@@ -56,4 +56,4 @@ echo "== 6. Remotion 自检 =="
 ( cd "$proj" && npx --no-install remotion versions 2>/dev/null | head -6 ) || echo "(跳过 remotion 自检)"
 
 echo
-echo "== 完成。下一步：按 pipeline/RUNBOOK.md 走九步，或用 Easel video-production 技能 =="
+echo "== 完成。下一步：按 pipeline/RUNBOOK.md 走九步，或用 Lumi video-production 技能 =="

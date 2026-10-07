@@ -1,12 +1,12 @@
 /* 能力菜单数据（笔入口「能做的都在这」用）
- * 113 个技能的展示名/分组/状态 + 整片管线接入位。
+ * 技能的展示名/分组/状态 + 整片管线接入位。
  * 技能集更新时随技能库重新生成。 */
 export interface CapabilityItem { id?: string; label: string; desc?: string; skill?: string | null; status?: string; }
 export interface CapabilityGroup { id?: string; label: string; items: CapabilityItem[]; }
 export interface CapabilityTab { id: string; label: string; groups: CapabilityGroup[]; }
 export const CAPABILITY_MENU: { meta?: unknown; tabs: CapabilityTab[] } = {
  "meta": {
-  "name": "Easel 能力菜单",
+  "name": "lumi 能力菜单",
   "version": "v1-draft",
   "date": "2026-09-17",
   "legend": {
@@ -18,7 +18,7 @@ export const CAPABILITY_MENU: { meta?: unknown; tabs: CapabilityTab[] } = {
   "counts": {
    "done": 7,
    "ready": 96,
-   "need": 10,
+   "need": 11,
    "incoming": 1
   }
  },
@@ -32,9 +32,15 @@ export const CAPABILITY_MENU: { meta?: unknown; tabs: CapabilityTab[] } = {
      "label": "视觉卡片与图像",
      "items": [
       {
+       "skill": "xhs-note-recreate",
+       "label": "小红书图文复刻",
+       "desc": "逐张编辑参考原图，保留构图、背景、排版、数量与顺序，按真实品牌资料改写文案、替换商品。适用于复刻参考笔记、根据参考资料改写改图、换成我的品牌；需要配置图像编辑服务。",
+       "status": "need"
+      },
+      {
        "skill": "card-xiaohongshu",
        "label": "小红书卡组",
-       "desc": "把已有卡片文案渲染为 1080×1440 小红书竖版知识卡片组，并按 card-design 选择视觉风格。当用户说“渲染/制作小红书卡片、知识卡、滑动卡片组”时使用。整套笔记策划与文案用 xhs-note-creato",
+       "desc": "明确要求制作新知识卡或重新设计卡片时，将文案渲染为 1080×1440 小红书卡片组。参考原图复刻、改写改图或换品牌用 xhs-note-recreate。",
        "status": "ready"
       },
       {
@@ -130,7 +136,7 @@ export const CAPABILITY_MENU: { meta?: unknown; tabs: CapabilityTab[] } = {
       {
        "skill": "xhs-note-creator",
        "label": "小红书图文总入口",
-       "desc": "小红书内容总入口：生成标题、正文、caption、hashtags，以及 3-9 张图文卡片或短视频分镜，覆盖素材分析、卖点评估、去 AI 味和质检。 当用户说“写/做小红书笔记、小红书图文/种草/文案、出一套卡片、小红",
+       "desc": "从主题创作新小红书笔记，生成标题、正文、caption、hashtags 及所需图文或视频分镜。基于参考原图复刻、改写改图或换品牌用 xhs-note-recreate。",
        "status": "ready"
       },
       {
@@ -268,7 +274,7 @@ export const CAPABILITY_MENU: { meta?: unknown; tabs: CapabilityTab[] } = {
       {
        "skill": "auto-short-video",
        "label": "一句话出片",
-       "desc": "一句话主题 → 成品短视频：自动串联 文案→配图/AI视频→配音→字幕→BGM→合成，把 Easel 制作层零件编排成一条'一键出片'流水线。**单条视频、口播/资讯向，画面默认逐句配图 + Ken Burns 缓动，需",
+       "desc": "一句话主题 → 成品短视频：自动串联 文案→配图/AI视频→配音→字幕→BGM→合成，把 lumi 制作层零件编排成一条'一键出片'流水线。**单条视频、口播/资讯向，画面默认逐句配图 + Ken Burns 缓动，需",
        "status": "ready"
       },
       {
@@ -743,7 +749,7 @@ export const CAPABILITY_MENU: { meta?: unknown; tabs: CapabilityTab[] } = {
       {
        "skill": "skill-my-account",
        "label": "账号查询",
-       "desc": "查询用户自己在 Easel 已登录的小红书、抖音、快手、知乎和视频号身份、粉丝、获赞、关注及作品列表。 当用户问“我登录了哪些号、我是谁、我的粉丝/获赞、我最近发了什么、我有哪些帖子”时，先用本 SKILL 查本地登录态",
+       "desc": "查询用户自己在 lumi 已登录的小红书、抖音、快手、知乎和视频号身份、粉丝、获赞、关注及作品列表。 当用户问“我登录了哪些号、我是谁、我的粉丝/获赞、我最近发了什么、我有哪些帖子”时，先用本 SKILL 查本地登录态",
        "status": "done"
       },
       {

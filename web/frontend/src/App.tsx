@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import type { Page } from './components/Sidebar';
+import ReferenceLibrary from './components/ReferenceLibrary';
+import BrandsPage from './components/BrandsPage';
+import BrandStudio from './components/BrandStudio';
+import { importBrandChat, fetchWorkspace, fetchBrands, bindWorkspaceSessions, fetchSessionBrand, prepareSessionBrand } from './lib/brandApi';
+import type { Brand, WorkspaceConfig } from './lib/brandApi';
+import { getWorkspaceBrand, setWorkspaceBrand } from './lib/workspace';
+import type { ReferenceSnapshot } from './lib/api';
 import ChatPage from './components/ChatPage';
 import SkillPage from './components/SkillPage';
 import OutputsPage from './components/OutputsPage';
@@ -16,10 +23,14 @@ import SubNav from './components/SubNav';
 import OnboardingWizard from './components/OnboardingWizard';
 import SettingsPanel from './components/SettingsPanel';
 import { fetchStatus, fetchPersonas, streamChat, fetchLastTurn, stopChat } from './lib/api';
-import type { PersonaItem, UploadedFile, ChatQuestion } from './lib/api';
+import type { PersonaItem, UploadedFile, ChatQuestion, PublishImportResult } from './lib/api';
 import { questionStatus } from './lib/api';
 import { deleteSession as deleteRemoteSession } from './lib/api';
 import {
+  migrateWorkspaceStorage,
+  rememberLoadedSessions,
+  loadPublishDraft,
+  savePublishDraft,
   loadSessions,
   saveSessions,
   createSession,
@@ -29,7 +40,7 @@ import {
 } from './lib/store';
 import type { ChatSession, ChatMessage, StreamState } from './lib/store';
 
-const ONBOARDING_SEEN_KEY = 'easel_onboarding_seen';
+const ONBOARDING_SEEN_KEY = 'lumi_onboarding_seen';
 
 function onboardingSeen(): boolean {
   const current = localStorage.getItem(ONBOARDING_SEEN_KEY);
@@ -45,6 +56,55 @@ function onboardingSeen(): boolean {
 }
 
 export default function App() {
+  const [config,setConfig]=useState<WorkspaceConfig|null>(null);
+  const [error,setError]=useState('');
+  const [initialBrand,setInitialBrand]=useState('');
+  const bootGeneration=useRef(0);
+  const boot=async()=>{
+    const generation=++bootGeneration.current;
+    setError('');
+    try {
+      const data=await fetchWorkspace();
+      migrateWorkspaceStorage(data.defaultBrandId);
+      const local=loadSessions();
+      const bindings=await bindWorkspaceSessions(local.map(s=>({id:s.id,brandId:s.brandId})));
+      const merged=local.map(s=>({...s,brandId:bindings.find(b=>b.id===s.id)?.brandId || s.brandId}));
+      rememberLoadedSessions(local);
+      saveSessions(merged);
+      let preferred='';
+      try { preferred=sessionStorage.getItem('lumi_tab_brand') || localStorage.getItem('lumi_active_brand') || ''; } catch { /* default */ }
+      const id=data.brands.some(b=>b.id===preferred && !b.archived)?preferred:data.defaultBrandId;
+      if(generation!==bootGeneration.current)return;
+      setWorkspaceBrand(id);setInitialBrand(id);setConfig(data);
+    } catch(e) {if(generation===bootGeneration.current)setError(e instanceof Error?e.message:'无法加载品牌空间');}
+  };
+  useEffect(()=>{void boot();},[]);
+  if(!config)return <main className="main-content"><p role={error?'alert':undefined}>{error || '正在加载品牌空间…'}</p>{error&&<button className="btn" onClick={()=>void boot()}>重试</button>}</main>;
+  return <WorkspaceApp config={config} initialBrand={initialBrand}/>;
+}
+
+function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand:string}) {
+  const [brandId,setBrandId]=useState(initialBrand);
+  const [brands,setBrands]=useState<Brand[]>(config.brands);
+  const [workspaceError,setWorkspaceError]=useState('');
+  const [newBrandRequest,setNewBrandRequest]=useState(0);
+  const switchGuard=useRef<null|(()=>Promise<boolean>)>(null);
+  const refreshBrands=async()=>setBrands(await fetchBrands());
+  const activeBrand=brands.find(b=>b.id===brandId);
+  const switchBrand=async(id:string)=>{
+    if(id===brandId)return;
+    if(switchGuard.current && !(await switchGuard.current()))return;
+    setWorkspaceBrand(id);
+    try {sessionStorage.setItem('lumi_tab_brand',id);localStorage.setItem('lumi_active_brand',id);} catch { /* tab still works */ }
+    setSelectedPersona('');setActiveSessionId(null);setOutputsJump('');setBrandReferences([]);
+    setBrandId(id);
+  };
+  useEffect(()=>{
+    const sync=()=>{const loaded=loadSessions();rememberLoadedSessions(loaded);setSessions(loaded);};
+    window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync);
+  },[]);
+  const [brandReferences, setBrandReferences] = useState<string[]>([]);
+  const consumeBrandReferences = useCallback(() => setBrandReferences([]), []);
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
   const [personas, setPersonas] = useState<PersonaItem[]>([]);
   const [selectedPersona, setSelectedPersona] = useState('');
@@ -59,6 +119,10 @@ export default function App() {
   // `#/outputs/<路径>` 锚点，这里监听 hashchange 切页并带上下文，随后清掉 hash
   // （不污染地址栏与前进/后退历史）。
   const [outputsJump, setOutputsJump] = useState('');
+  const importToPublish = (result: PublishImportResult) => {
+    savePublishDraft({ ...loadPublishDraft(), ...result, overrides: {} });
+    setCurrentPage('publish');
+  };
   useEffect(() => {
     const onHash = () => {
       const m = window.location.hash.match(/^#\/outputs\/(.+)$/);
@@ -79,11 +143,12 @@ export default function App() {
   //  - 新开标签/窗口 → 若「上次活跃会话」正被另一个存活标签占用（跨标签 BroadcastChannel 探测），
   //    则开一个新会话，避免两个窗口撞同一会话 → openclaw 并发 takeover 崩溃（后端还有 flock 兜底）。
   //  - 否则续上上次会话（保留「关页重开续接」的体验）。
-  const TAB_SESSION_KEY = 'easel_tab_session';
+  const TAB_SESSION_KEY = `lumi_tab_session:${brandId}`;
   useEffect(() => {
     const existing = loadSessions();
+    rememberLoadedSessions(existing);
     let ch: BroadcastChannel | null = null;
-    try { ch = new BroadcastChannel('easel-session'); } catch { ch = null; }
+    try { ch = new BroadcastChannel('lumi-session'); } catch { ch = null; }
 
     const settle = (id: string, sess: ChatSession[]) => {
       setSessions(sess);
@@ -112,14 +177,14 @@ export default function App() {
     // 1) 本标签刷新：续本标签原会话
     let tabOwn: string | null = null;
     try { tabOwn = sessionStorage.getItem(TAB_SESSION_KEY); } catch { tabOwn = null; }
-    if (tabOwn && existing.find((s) => s.id === tabOwn)) {
+    if (tabOwn && existing.find((s) => s.id === tabOwn && s.brandId === brandId)) {
       settle(tabOwn, existing);
       return () => { ch?.removeEventListener('message', onMsg); ch?.close(); };
     }
 
     // 2) 新标签：候选=上次活跃会话；先跨标签问有没有别的活标签占着它
     const lastId = loadActiveId();
-    const candidate = lastId && existing.find((s) => s.id === lastId) ? lastId : null;
+    const candidate = lastId && existing.find((s) => s.id === lastId && s.brandId === brandId) ? lastId : null;
     if (candidate && ch) {
       let taken = false;
       const probe = (e: MessageEvent) => {
@@ -140,22 +205,22 @@ export default function App() {
     if (candidate) {
       settle(candidate, existing);
     } else {
-      const empty = existing.find((s) => s.messages.length === 0);
+      const empty = existing.find((s) => s.messages.length === 0 && s.brandId === brandId && !s.archived);
       if (empty) settle(empty.id, existing);
       else openNew(existing);
     }
     return () => { ch?.removeEventListener('message', onMsg); ch?.close(); };
-  }, []);
+  }, [brandId,TAB_SESSION_KEY]);
 
   // 持久化当前活跃会话 id，重开网页据此续接上次对话（修复"今天再问就忘了"）。
   // 仅在非空时写：避免挂载首刷 activeSessionId 尚为 null 时误清掉已存的 id。
   // 同时更新本标签的 sessionStorage 标记：手动切会话/新建后刷新本标签仍续在正确会话上。
   useEffect(() => {
-    if (activeSessionId) {
-      saveActiveId(activeSessionId);
+    if (activeSessionId && sessions.find(s=>s.id===activeSessionId)?.brandId===brandId) {
+      saveActiveId(activeSessionId,brandId);
       try { sessionStorage.setItem(TAB_SESSION_KEY, activeSessionId); } catch { /* ignore */ }
     }
-  }, [activeSessionId]);
+  }, [activeSessionId,brandId,sessions,TAB_SESSION_KEY]);
 
   // Fetch status on mount — 真实反映 gateway 状态 + 首次引导检测
   useEffect(() => {
@@ -173,7 +238,7 @@ export default function App() {
       });
   }, []);
 
-  const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+  const activeSession = sessions.find((s) => s.id === activeSessionId && s.brandId === brandId) || null;
 
   // 最新 sessions 的 ref，供回调里读取而不必进依赖数组（避免闭包过期/频繁重建）
   const sessionsRef = useRef(sessions);
@@ -250,14 +315,16 @@ export default function App() {
   }, []);
 
   // 启动一次流式（fetch + 累积 + 回调）——只管流，不动消息列表
-  const startStream = useCallback((
+  const startStream = useCallback(async (
     sessionId: string,
     text: string,
     persona: string | undefined,
     attachments: UploadedFile[] = [],
+    references: ReferenceSnapshot[] = [],
   ) => {
+    const fixedBrand=sessionsRef.current.find(s=>s.id===sessionId)?.brandId || getWorkspaceBrand();
     const turnId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    try { sessionStorage.setItem(`easel_pending_turn:${sessionId}`, turnId); } catch { /* ignore */ }
+    try { sessionStorage.setItem(`lumi_pending_turn:${sessionId}`, turnId); } catch { /* ignore */ }
     setSessions((prev) => {
       const next = prev.map((s) => (s.id === sessionId ? { ...s, pendingTurnId: turnId } : s));
       saveSessions(next); return next;
@@ -267,8 +334,17 @@ export default function App() {
     // 打字机队列：流式事件按批到达（OpenClaw 攒批），前端按字符节奏显示，体验逐字浮现。
     typingBuf.current[sessionId] = '';
     startTypingPump(sessionId);
+    const pendingCtl=new AbortController();streamCtl.current[sessionId]=pendingCtl;
+    try {
+      const data=await prepareSessionBrand(sessionId,fixedBrand);
+      if(pendingCtl.signal.aborted)return;
+      setSessions(prev=>{const next=prev.map(s=>s.id===sessionId?{...s,brandSnapshot:data.brandSnapshot}:s);saveSessions(next);return next;});
+    } catch(e) {
+      appendAssistant(sessionId,{role:'assistant',content:`Error: ${e instanceof Error?e.message:'无法准备品牌资料'}`});
+      clearStream(sessionId);return;
+    }
     streamCtl.current[sessionId] = streamChat(
-      text, persona, sessionId,
+      [sessionsRef.current.find(s=>s.id===sessionId)?.importedContext, text].filter(Boolean).join("\n\n"), persona, sessionId,
       (chunk) => {
         const a = streamAcc.current[sessionId]; if (!a) return;
         // 不直接追加 content——进打字机队列，pump 按节奏吐出（切会话不中断，队列归属 sessionId）
@@ -284,12 +360,15 @@ export default function App() {
             return;
           }
           const a = streamAcc.current[sessionId];
+          void fetchSessionBrand(sessionId,sessionsRef.current.find(s=>s.id===sessionId)?.brandId).then(data=>setSessions(prev=>{
+            const next=prev.map(s=>s.id===sessionId?{...s,brandSnapshot:data.brandSnapshot}:s);saveSessions(next);return next;
+          })).catch(()=>{});
           appendAssistant(sessionId, {
             role: 'assistant', content: a?.content || '',
             thinking: a?.thinking || undefined, activity: a?.steps.join('\n') || undefined,
           }, sessionKey);
           clearStream(sessionId);
-          try { sessionStorage.removeItem(`easel_pending_turn:${sessionId}`); } catch { /* ignore */ }
+          try { sessionStorage.removeItem(`lumi_pending_turn:${sessionId}`); } catch { /* ignore */ }
         };
         waitAndFinalize();
       },
@@ -306,7 +385,7 @@ export default function App() {
             thinking: a?.thinking || undefined, activity: a?.steps.join('\n') || undefined,
           });
           clearStream(sessionId);
-          try { sessionStorage.removeItem(`easel_pending_turn:${sessionId}`); } catch { /* ignore */ }
+          try { sessionStorage.removeItem(`lumi_pending_turn:${sessionId}`); } catch { /* ignore */ }
         };
         waitAndFinalize();
       },
@@ -351,6 +430,8 @@ export default function App() {
       },
       // onHeartbeat：防呆心跳（30s 静默）。只设独立的「未卡住」提示，绝不写 activity/thinking → 不顶掉真实状态。
       (note) => setStreams((p) => (p[sessionId] ? { ...p, [sessionId]: { ...p[sessionId], stillWorking: note } } : p)),
+      references.map(r=>r.id),
+      fixedBrand,
     );
   }, [appendAssistant, clearStream]);
 
@@ -361,7 +442,7 @@ export default function App() {
     const last = s?.messages[s.messages.length - 1];
     if (!last || last.role !== 'user') return;   // 没有悬空的用户消息 = 无需恢复
     let turnId = s.pendingTurnId;
-    try { turnId = sessionStorage.getItem(`easel_pending_turn:${sessionId}`) || turnId; } catch { /* use persisted id */ }
+    try { turnId = sessionStorage.getItem(`lumi_pending_turn:${sessionId}`) || turnId; } catch { /* use persisted id */ }
     streamAcc.current[sessionId] = { content: '', thinking: '', steps: [], questions: [] };
     setStreams((p) => ({ ...p, [sessionId]: { content: '', thinking: '', activity: '⏳ 正在接回上一轮结果…', questions: [] } }));
     typingBuf.current[sessionId] = '';
@@ -392,7 +473,7 @@ export default function App() {
             thinking: a?.thinking || undefined, activity: a?.steps.join('\n') || undefined,
           }, sessionKey);
           clearStream(sessionId);
-          try { sessionStorage.removeItem(`easel_pending_turn:${sessionId}`); } catch { /* ignore */ }
+          try { sessionStorage.removeItem(`lumi_pending_turn:${sessionId}`); } catch { /* ignore */ }
         };
         waitAndFinalize();
       },
@@ -431,7 +512,7 @@ export default function App() {
             });
           }
           clearStream(sessionId);
-          try { sessionStorage.removeItem(`easel_pending_turn:${sessionId}`); } catch { /* ignore */ }
+          try { sessionStorage.removeItem(`lumi_pending_turn:${sessionId}`); } catch { /* ignore */ }
         }).catch(() => {
           appendAssistant(sessionId, {
             role: 'assistant', content: '上一轮任务记录已失效，请重新发送上一条消息。',
@@ -460,6 +541,7 @@ export default function App() {
       },
       // onHeartbeat：同上，独立的「未卡住」提示，不覆盖 activity/thinking。
       (note) => setStreams((p) => (p[sessionId] ? { ...p, [sessionId]: { ...p[sessionId], stillWorking: note } } : p)),
+      [], s?.brandId,
     );
   }, [appendAssistant, clearStream]);
 
@@ -475,9 +557,11 @@ export default function App() {
     attachments: UploadedFile[] = [],
     legacyAgentText?: string,
     truncateAt?: number,
+    references: ReferenceSnapshot[] = [],
   ) => {
     const visible = displayText.trim();
     const agentMessage = (legacyAgentText || displayText).trim();
+    if (activeBrand?.archived) {setWorkspaceError("品牌已归档，请恢复后继续创作");return;}
     if ((!agentMessage && attachments.length === 0) || streamCtl.current[sessionId]) return;
     const cur = sessionsRef.current.find((s) => s.id === sessionId);
     const persona = cur?.persona || selectedPersona || undefined;
@@ -487,9 +571,11 @@ export default function App() {
         const base = truncateAt != null ? s.messages.slice(0, truncateAt) : s.messages;
         const updated = {
           ...s,
+          referenceDraft: [],
           messages: [...base, {
             role: 'user',
             content: visible,
+            references,
             ...(attachments.length ? { attachments } : {}),
             ...(legacyAgentText && legacyAgentText !== visible ? { agentContent: legacyAgentText } : {}),
           } as ChatMessage],
@@ -500,11 +586,11 @@ export default function App() {
       saveSessions(next);
       return next;
     });
-    startStream(sessionId, agentMessage, persona, attachments);
-  }, [selectedPersona, startStream]);
+    startStream(sessionId, agentMessage, persona, attachments, references);
+  }, [selectedPersona, startStream, activeBrand?.archived]);
 
-  const handleSendMessage = useCallback((sessionId: string, displayText: string, attachments?: UploadedFile[]) => {
-    sendUserAndStream(sessionId, displayText, attachments);
+  const handleSendMessage = useCallback((sessionId: string, displayText: string, attachments?: UploadedFile[], references?: ReferenceSnapshot[]) => {
+    sendUserAndStream(sessionId, displayText, attachments, undefined, undefined, references);
   }, [sendUserAndStream]);
 
   // 重试/编辑重发：从该用户消息处截断（丢弃它及其之后），用 text 重新发起。
@@ -515,7 +601,7 @@ export default function App() {
     attachments?: UploadedFile[],
     legacyAgentText?: string,
   ) => {
-    sendUserAndStream(sessionId, displayText, attachments, legacyAgentText, userIndex);
+    sendUserAndStream(sessionId, displayText, attachments, legacyAgentText, userIndex, sessionsRef.current.find(s=>s.id===sessionId)?.messages[userIndex]?.references);
   }, [sendUserAndStream]);
 
   // 热点「一键做成内容」：新开会话，把选题作为指令发出去，跳到对话页。
@@ -549,7 +635,7 @@ export default function App() {
       saveSessions(next);
       return next;
     });
-    try { sessionStorage.removeItem(`easel_pending_turn:${sessionId}`); } catch { /* ignore */ }
+    try { sessionStorage.removeItem(`lumi_pending_turn:${sessionId}`); } catch { /* ignore */ }
   }, [appendAssistant, clearStream]);
 
   const handleSessionRename = useCallback((id: string, title: string) => {
@@ -570,7 +656,7 @@ export default function App() {
     });
     // 归档当前激活会话 → 切到另一个未归档会话或新建
     if (archived && id === activeSessionId) {
-      const rest = sessionsRef.current.filter((s) => s.id !== id && !s.archived);
+      const rest = sessionsRef.current.filter((s) => s.id !== id && !s.archived && s.brandId===getWorkspaceBrand());
       if (rest.length) {
         setActiveSessionId(rest[0].id);
       } else {
@@ -612,7 +698,7 @@ export default function App() {
       : Promise.resolve({ stopped: false });
     streamCtl.current[id]?.abort();   // 删除正在流式的会话时中止其流
     clearStream(id);
-    try { sessionStorage.removeItem(`easel_pending_turn:${id}`); } catch { /* ignore */ }
+    try { sessionStorage.removeItem(`lumi_pending_turn:${id}`); } catch { /* ignore */ }
 
     if (target?.sessionKey) {
       // Do not delete OpenClaw's session record while its agent is still
@@ -625,8 +711,9 @@ export default function App() {
       saveSessions(updated);
 
       if (id === activeSessionId) {
-        if (updated.length > 0) {
-          setActiveSessionId(updated[0].id);
+        const remaining=updated.filter(s=>s.brandId===getWorkspaceBrand());
+        if (remaining.length > 0) {
+          setActiveSessionId(remaining[0].id);
         } else {
           const newSession = createSession();
           updated.unshift(newSession);
@@ -689,13 +776,41 @@ export default function App() {
             onUseTopic={handleUseTopic}
           />
         );
+      case 'brands':
+        return <BrandsPage initialBrandId={brandId} newBrandRequest={newBrandRequest} onNewBrandConsumed={()=>setNewBrandRequest(0)} defaultBrandId={config.defaultBrandId} onSaved={refreshBrands} registerGuard={guard=>{switchGuard.current=guard;}} onCreate={()=>{setBrandReferences([]);setCurrentPage('brand-studio');}} />;
+      case 'brand-studio':
+        return <BrandStudio initialBrandId={brandId} initialReferences={brandReferences} onConsumed={consumeBrandReferences} onBrands={()=>setCurrentPage('brands')} onStartChat={async input=>{
+          const ns=createSession(selectedPersona || undefined,input.brandId);
+          const imported=await importBrandChat(ns.id,input);
+          ns.title=imported.title;ns.importedContext=imported.context;
+          ns.messages=[{role:'user',content:imported.content,importedMaterials:true}];
+          ns.brandSnapshot=(await fetchSessionBrand(ns.id,input.brandId)).brandSnapshot;
+          const next=[ns,...loadSessions()];saveSessions(next);setSessions(next);
+          saveActiveId(ns.id,input.brandId);
+          try {sessionStorage.setItem(`lumi_tab_session:${input.brandId}`,ns.id);} catch { /* optional */ }
+          await switchBrand(input.brandId);
+          setActiveSessionId(ns.id);setCurrentPage('chat');
+        }} />;
+      case 'references':
+        return <ReferenceLibrary onBrandCreate={items=>{setBrandReferences(items.map(i=>i.id));setCurrentPage('brand-studio');}} onQuote={items=>{
+          const ns = createSession(selectedPersona);
+          ns.referenceDraft = items.map(i=>({id:i.id,title:i.title}));
+          setSessions(prev=>{const next=[ns,...prev];saveSessions(next);return next;});
+          setActiveSessionId(ns.id); setCurrentPage('chat');
+        }} />;
       case 'chat':
         return activeSession ? (
           <ChatPage
             key={activeSession.id}
             session={activeSession}
+            readOnly={!!activeBrand?.archived}
+            onModelChange={(model) => setSessions(prev => {
+              const next = prev.map(s => s.id === activeSession.id ? {...s, model} : s);
+              saveSessions(next); return next;
+            })}
             stream={streams[activeSession.id]}
-            onSend={(displayText, attachments) => handleSendMessage(activeSession.id, displayText, attachments)}
+            onSend={(displayText, attachments, references) => handleSendMessage(activeSession.id, displayText, attachments, references)}
+            onReferencesChange={items=>setSessions(prev=>{const next=prev.map(s=>s.id===activeSession.id?{...s,referenceDraft:items}:s);saveSessions(next);return next;})}
             onStop={() => handleStopStream(activeSession.id)}
             onResend={(userIndex, displayText, attachments, legacyAgentText) => handleResend(
               activeSession.id, userIndex, displayText, attachments, legacyAgentText,
@@ -726,13 +841,13 @@ export default function App() {
       case 'calendar':
         return <CalendarPage />;
       case 'publish':
-        return <PublishPage persona={selectedPersona} />;
+        return <PublishPage readOnly={!!activeBrand?.archived} persona={selectedPersona} brandId={brandId} brandName={activeBrand?.name || ''} />;
       case 'breakdown':
         return <BreakdownPage persona={selectedPersona} />;
       case 'skills':
         return <SkillPage persona={selectedPersona} />;
       case 'outputs':
-        return <OutputsPage jumpPath={outputsJump} onJumpHandled={clearOutputsJump} />;
+        return <OutputsPage jumpPath={outputsJump} onJumpHandled={clearOutputsJump} onImport={importToPublish} />;
       case 'accounts':
         return <AccountsPage />;
       case 'profile':
@@ -772,7 +887,11 @@ export default function App() {
         selectedPersona={selectedPersona}
         onPersonaChange={handlePersonaChange}
         onNewProfile={() => setShowWizard(true)}
-        sessions={sessions}
+        sessions={sessions.filter(s=>s.brandId===brandId)}
+        brands={brands}
+        brandId={brandId}
+        onBrandChange={id=>void switchBrand(id)}
+        onNewBrand={async()=>{if(switchGuard.current && !(await switchGuard.current()))return;setNewBrandRequest(n=>n+1);setCurrentPage('brands');}}
         activeSessionId={activeSessionId}
         activeSessionHasMessages={activeSession ? activeSession.messages.length > 0 : false}
         onSessionSelect={handleSessionSelect}
@@ -788,7 +907,9 @@ export default function App() {
           <SubNav current={currentPage} onNavigate={setCurrentPage} />
         )}
         <div className="page-host">
-          {renderPage()}
+          {workspaceError&&<p role="alert" className="notice-error">{workspaceError}<button className="btn" onClick={()=>setWorkspaceError('')}>关闭</button></p>}
+        <div className="workspace-banner">{activeBrand?.name}{activeBrand?.archived?' · 已归档，只读':''}</div>
+        <div key={`${brandId}:${currentPage}`} className="workspace-page">{renderPage()}</div>
         </div>
       </main>
 
@@ -797,7 +918,7 @@ export default function App() {
         <div className="overlay">
           <div className="modal" style={{ width: 420, maxWidth: '100%', textAlign: 'center' }}>
             <div style={{ fontSize: 40 }}>👋</div>
-            <h2 style={{ margin: '12px 0 8px', fontSize: 20 }}>欢迎使用 Easel</h2>
+            <h2 style={{ margin: '12px 0 8px', fontSize: 20 }}>欢迎使用 lumi</h2>
             <p style={{ color: 'var(--text-secondary)', fontSize: 14, lineHeight: 1.6 }}>
               配置你的账号画像，生成的内容会更贴合你的风格、受众和平台调性。<br />
               大约 2 分钟，也可以随时在侧栏「+ 新建画像」补配。

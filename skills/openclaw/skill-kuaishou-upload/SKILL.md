@@ -14,7 +14,7 @@ layer: publish
 ## ⚠️ 环境依赖（同 skill-xhs-publisher 定位）
 
 - `pip install playwright` + `playwright install chromium`
-- 首次 `login` 扫码/登录快手创作者中心，登录态持久化到 `~/.easel-browser-profiles/KuaishouProfile` 后复用
+- 首次 `login` 扫码/登录快手创作者中心，登录态持久化到 `~/.lumi-browser-profiles/KuaishouProfile` 后复用
   - 远程/headless 环境用 `login-qr --platform kuaishou`（抠二维码成图轮询），或走 Web「账号」页扫码
 - **选择器时效**：快手网页改版频繁，内置选择器为最佳努力，**首次发布务必先 `plan` 预览 +
   `--headed` 目视校验**，失效时更新 `web_publisher.py` 中 kuaishou 配置。
@@ -43,7 +43,7 @@ python <ROOT>/skills/shared/scripts/web_publisher.py publish --platform kuaishou
 快手创作者中心的「外壳」登录态比发布/上传子系统的授权活得久——**外壳显示已登录、昵称头像都在，却可能已经发不出去**（上传 token 过期）。为此 `whoami` 已内置发布子系统鉴权探针（`login_probe`），真校验能否发布而不只看页面外壳，账号页据此自愈假阳性。
 
 - 仍出现「显示已登录、发布却失败」= 发布态过期：去 Web「账号」页重新扫码，或清空
-  `~/.easel-browser-profiles/KuaishouProfile` 后重跑 `login-qr`。
+  `~/.lumi-browser-profiles/KuaishouProfile` 后重跑 `login-qr`。
 - 快手发布 token 偏短命，需要比别的平台更勤地重新扫码，属正常现象。
 
 ## Profile 感知

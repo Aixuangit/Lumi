@@ -3,13 +3,13 @@
 钉住的坑：sync.sh（写入端）、setup.ps1（Windows 写入端）、doctor（检查端）各自硬编码了
 一个 workspace 路径，而 OpenClaw 的默认布局在 2026.6.x / 2026.9.x 之间变过：
 
-    2026.6.x  →  ~/.openclaw/workspace-easel
-    2026.9.x  →  ~/.openclaw-easel/workspace   （见该版本 docs/concepts/agent-workspace.md）
+    2026.6.x  →  ~/.openclaw/workspace-lumi
+    2026.9.x  →  ~/.openclaw-lumi/workspace   （见该版本 docs/concepts/agent-workspace.md）
 
 于是在任一版本上必有一端写到 agent 不读的地方，而同步脚本照样打印 "synced"、doctor 照样
 报绿（它查的是同一个错路径）—— 技能静默不生效，两处内容还会各自漂移。
 
-修法是三端共用 easel/openclaw_workspace.py，且它不猜：直接问 openclaw 自己。
+修法是三端共用 lumi/openclaw_workspace.py，且它不猜：直接问 openclaw 自己。
 """
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from easel import openclaw_workspace as ws  # noqa: E402
-from easel.commands import doctor  # noqa: E402
+from lumi import openclaw_workspace as ws  # noqa: E402
+from lumi.commands import doctor  # noqa: E402
 
 SYNC_SH = PROJECT_ROOT / "openclaw" / "sync.sh"
 SETUP_PS1 = PROJECT_ROOT / "setup.ps1"
-DOCTOR_PY = PROJECT_ROOT / "easel" / "commands" / "doctor.py"
+DOCTOR_PY = PROJECT_ROOT / "lumi" / "commands" / "doctor.py"
 
 
 @pytest.fixture(autouse=True)
@@ -41,9 +41,9 @@ def _clear_cache():
 @pytest.fixture
 def isolated(tmp_path, monkeypatch):
     """把 HOME 和 state dir 都挪进 tmp，别碰真机配置。"""
-    monkeypatch.setenv("EASEL_OPENCLAW_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("LUMI_OPENCLAW_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
-    monkeypatch.delenv("EASEL_OPENCLAW_WORKSPACE", raising=False)
+    monkeypatch.delenv("LUMI_OPENCLAW_WORKSPACE", raising=False)
     # 默认让"问 openclaw"这一级失败，各用例再按需打开
     monkeypatch.setattr(ws, "_ask_openclaw", lambda: None)
     return tmp_path
@@ -52,7 +52,7 @@ def isolated(tmp_path, monkeypatch):
 def test_env_override_wins(isolated, monkeypatch):
     """显式覆盖优先级最高，连 openclaw 的话都盖掉 —— 用户拿它救场。"""
     monkeypatch.setattr(ws, "_ask_openclaw", lambda: Path("/from/openclaw"))
-    monkeypatch.setenv("EASEL_OPENCLAW_WORKSPACE", "/my/ws")
+    monkeypatch.setenv("LUMI_OPENCLAW_WORKSPACE", "/my/ws")
     assert ws.workspace_dir() == Path("/my/ws")
 
 
@@ -60,7 +60,7 @@ def test_asks_openclaw_first(isolated, monkeypatch):
     """能问到 openclaw 就以它为准 —— 这是唯一跨版本可靠的答案。"""
     monkeypatch.setattr(ws, "_ask_openclaw", lambda: Path("/runtime/ws"))
     # 同时摆一个有内容的候选目录，确认它没被优先
-    skills = isolated / "home" / ".openclaw" / "workspace-easel" / "skills"
+    skills = isolated / "home" / ".openclaw" / "workspace-lumi" / "skills"
     skills.mkdir(parents=True)
     (skills / "x").mkdir()
     assert ws.workspace_dir() == Path("/runtime/ws")
@@ -76,20 +76,20 @@ def test_falls_back_to_config(isolated):
 
 def test_prefers_existing_dir_with_content(isolated):
     """老机器已经同步过的目录原地不动，别无声无息给人搬家。"""
-    old = isolated / "home" / ".openclaw" / "workspace-easel"
+    old = isolated / "home" / ".openclaw" / "workspace-lumi"
     (old / "skills" / "some-skill").mkdir(parents=True)
     assert ws.workspace_dir() == old
 
 
 def test_empty_candidate_does_not_count(isolated, monkeypatch):
     """空的 skills/ 不算数，否则一个 mkdir 就能把解析结果钉死在错的那边。"""
-    (isolated / "home" / ".openclaw" / "workspace-easel" / "skills").mkdir(parents=True)
+    (isolated / "home" / ".openclaw" / "workspace-lumi" / "skills").mkdir(parents=True)
     monkeypatch.setattr(doctor, "_openclaw_version", lambda: (2026, 9, 5))
     assert ws.workspace_dir() == isolated / "state" / "workspace"
 
 
 @pytest.mark.parametrize("version,expected_new_layout", [
-    ((2026, 6, 11), False),   # 旧版：~/.openclaw/workspace-easel
+    ((2026, 6, 11), False),   # 旧版：~/.openclaw/workspace-lumi
     ((2026, 9, 5), True),     # 新版：<state>/workspace
     (None, True),             # 版本读不出来时按新布局
 ])
@@ -100,7 +100,7 @@ def test_version_default_layout(isolated, monkeypatch, version, expected_new_lay
     if expected_new_layout:
         assert got == isolated / "state" / "workspace"
     else:
-        assert got == isolated / "home" / ".openclaw" / "workspace-easel"
+        assert got == isolated / "home" / ".openclaw" / "workspace-lumi"
 
 
 def test_ask_openclaw_picks_default_agent(monkeypatch):
@@ -116,7 +116,7 @@ def test_ask_openclaw_picks_default_agent(monkeypatch):
         stdout = payload
 
     monkeypatch.setattr(ws.subprocess, "run", lambda *a, **k: _Proc())
-    monkeypatch.setattr("easel.openclaw_cmd.openclaw_base_cmd", lambda: ["openclaw"])
+    monkeypatch.setattr("lumi.openclaw_cmd.openclaw_base_cmd", lambda: ["openclaw"])
     assert ws._ask_openclaw() == Path("/ws/main")
 
 
@@ -127,7 +127,7 @@ def test_ask_openclaw_survives_garbage(monkeypatch):
         stdout = "not json at all"
 
     monkeypatch.setattr(ws.subprocess, "run", lambda *a, **k: _Bad())
-    monkeypatch.setattr("easel.openclaw_cmd.openclaw_base_cmd", lambda: ["openclaw"])
+    monkeypatch.setattr("lumi.openclaw_cmd.openclaw_base_cmd", lambda: ["openclaw"])
     assert ws._ask_openclaw() is None
 
 
@@ -174,9 +174,9 @@ def test_setup_ps1_pins_output_encoding():
 
 
 def test_setup_ps1_fallback_honors_env_override():
-    """Python 都跑不起来时的兜底，至少得认用户显式给的 EASEL_OPENCLAW_WORKSPACE。"""
+    """Python 都跑不起来时的兜底，至少得认用户显式给的 LUMI_OPENCLAW_WORKSPACE。"""
     text = SETUP_PS1.read_text(encoding="utf-8-sig")
-    assert "$env:EASEL_OPENCLAW_WORKSPACE" in text
+    assert "$env:LUMI_OPENCLAW_WORKSPACE" in text
 
 
 def test_setup_sh_does_not_swallow_sync_warnings():
@@ -208,8 +208,8 @@ def test_video_pipeline_resolves_workspace(monkeypatch, tmp_path):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     monkeypatch.setattr(ws, "_ask_openclaw", lambda: tmp_path / "runtime-ws")
-    monkeypatch.setenv("EASEL_OPENCLAW_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.delenv("EASEL_OPENCLAW_WORKSPACE", raising=False)
+    monkeypatch.setenv("LUMI_OPENCLAW_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.delenv("LUMI_OPENCLAW_WORKSPACE", raising=False)
     assert mod._workspace_root() == tmp_path / "runtime-ws"
 
 
@@ -218,7 +218,7 @@ def test_no_hardcoded_workspace_targets(path):
     """写入端/检查端都不许再出现写死的 workspace 路径（注释里当反例讲可以）。"""
     code = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
                      if not line.lstrip().startswith("#"))
-    for bad in ("workspace-easel", "workspace-${PROFILE}", ".openclaw-easel/workspace"):
+    for bad in ("workspace-lumi", "workspace-${PROFILE}", ".openclaw-lumi/workspace"):
         # 回退分支里允许保留一个兜底常量，但必须同时引用解析器
         if bad in code:
             assert "openclaw_workspace" in code, \

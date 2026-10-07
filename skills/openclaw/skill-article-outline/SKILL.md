@@ -132,7 +132,7 @@ Markdown 大纲文件，包含：标题建议、目标参数、H2/H3 层级结�
 
 ## Profile 感知
 
-- 检测 `=== EASEL ACCOUNT PROFILE ===` 标记
+- 检测 `=== LUMI ACCOUNT PROFILE ===` 标记
 - **有 Profile 时**：
   - 根据 `platform` 字段适配平台特征（公众号长文排版惯例、知乎专栏深度偏好、博客 SEO 侧重）
   - 根据 `tone` / `style` 字段调整标题风格和用语

@@ -1,3 +1,4 @@
+import PageTitle from './PandaDecor';
 import { useState, useEffect } from 'react';
 import { fetchPersonaFiles, savePersonaFile, deletePersona, fetchAccountAnalytics } from '../lib/api';
 import type { PersonaFile, AccountAnalytics } from '../lib/api';
@@ -148,7 +149,7 @@ export default function ProfilePage({ persona, onNewProfile, onDeleted }: Profil
   if (!persona) {
     return (
       <div className="profile-page">
-        <h1 className="page-title">用户画像 Profile</h1>
+        <PageTitle>用户画像 Profile</PageTitle>
         <div className="empty-state" style={{ height: '70%' }}>
           <div className="empty-icon">👤</div>
           <h3>还没有选择画像</h3>
@@ -163,7 +164,7 @@ export default function ProfilePage({ persona, onNewProfile, onDeleted }: Profil
     <div className="profile-page">
       <div className="profile-head">
         <div>
-          <h1 className="page-title">{persona}</h1>
+          <PageTitle>{persona}</PageTitle>
           <p className="page-subtitle">六个维度构成一个完整人设，可随时编辑保存。</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>

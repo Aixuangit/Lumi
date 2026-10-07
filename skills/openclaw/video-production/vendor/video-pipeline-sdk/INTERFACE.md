@@ -1,6 +1,6 @@
 # 接口契约（INTERFACE）
 
-> v0.1 · 2026-09-16 · 对外平台（Easel 等）**只经本契约调用**；SDK 内部件（脚本/资产/规范）不出包。
+> v0.1 · 2026-09-16 · 对外平台（Lumi 等）**只经本契约调用**；SDK 内部件（脚本/资产/规范）不出包。
 
 ## 输入
 
@@ -63,7 +63,7 @@
 
 - 出题：`questions/<id>.json`：`{id, type: multi-select|single-select|approval|free-text, title, description, options[{value,label,preview?}], allow_notes, gate}`
 - 作答：`answers/<id>.json`：`{id, values:[…], notes, answered_by, answered_at}`
-- 两份 JSON 即全部对接面：宿主（Easel 等）读 question → 渲染（映射到 ask_user 卡片或卡面）→ 写 answer → 调 `resume` 续跑；SDK 不为任何宿主改主线。
+- 两份 JSON 即全部对接面：宿主（Lumi 等）读 question → 渲染（映射到 ask_user 卡片或卡面）→ 写 answer → 调 `resume` 续跑；SDK 不为任何宿主改主线。
 
 ## 门分期
 

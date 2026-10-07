@@ -1,17 +1,24 @@
+import { PandaSticker } from './PandaDecor';
 import { useState, useRef, useEffect } from 'react';
+import { ReferencePicker } from './ReferenceLibrary';
+import { snapshotReferences } from '../lib/api';
+import type { ReferenceSnapshot } from '../lib/api';
 import MessageBubble from './MessageBubble';
 import QuestionCards from './QuestionCards';
 import BrushEntry from './BrushEntry';
 import type { ChatSession, ChatMessage, StreamState } from '../lib/store';
-import { uploadFiles, adoptOversize } from '../lib/api';
+import { uploadFiles, adoptOversize, fetchChatModels, selectChatModel } from '../lib/api';
 import type { UploadedFile } from '../lib/api';
 import { IconArrowUp, IconStop, IconPlus, IconFile } from './icons';
 
 interface ChatPageProps {
+  readOnly?: boolean;
   session: ChatSession;
   stream?: StreamState;          // 进行中的流式态（来自 App，切页也不丢）
-  onSend: (displayText: string, attachments?: UploadedFile[]) => void;
+  onSend: (displayText: string, attachments?: UploadedFile[], references?: ReferenceSnapshot[]) => void;
+  onReferencesChange: (items: {id:string;title:string}[]) => void;
   onStop: () => void;
+  onModelChange: (model: string) => void;
   onResend: (
     userIndex: number,
     displayText: string,
@@ -21,7 +28,7 @@ interface ChatPageProps {
   onQuestionAnswered?: (questionId: string) => void;   // 某道问答题提交成功（App 记录答过，重放不再出现）
 }
 
-// 空态推荐（贴合 Easel 社媒创作场景）
+// 空态推荐（贴合 lumi 社媒创作场景）
 const SUGGESTIONS = [
   { icon: '🔥', title: '蹭个热点', prompt: '看看现在微博和抖音有什么热搜，挑几个适合我做二创的选题' },
   { icon: '✍️', title: '写小红书文案', prompt: '帮我写一条小红书种草文案，主题先问我' },
@@ -35,8 +42,31 @@ function greeting(): string {
   return `${g}，想创作点什么？`;
 }
 
-export default function ChatPage({ session, stream, onSend, onStop, onResend, onQuestionAnswered }: ChatPageProps) {
+export default function ChatPage({readOnly=false, session, stream, onSend, onStop, onResend, onQuestionAnswered, onModelChange, onReferencesChange }: ChatPageProps) {
+  const [referencePicker, setReferencePicker] = useState(false);
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
+  const [referenceError, setReferenceError] = useState('');
   const [input, setInput] = useState('');
+  const [models, setModels] = useState<{id: string; label: string}[]>([]);
+  const [defaultModel, setDefaultModel] = useState('');
+  const [modelLoading, setModelLoading] = useState(true);
+  const [modelChanging, setModelChanging] = useState(false);
+  const [modelError, setModelError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    fetchChatModels().then(data => {
+      if (!cancelled) {setModels(data.models); setDefaultModel(data.defaultModel);}
+    }).catch(() => {if (!cancelled) setModelError('模型列表加载失败，请刷新重试');})
+      .finally(() => {if (!cancelled) setModelLoading(false);});
+    return () => {cancelled = true;};
+  }, []);
+  const changeModel = async (model: string) => {
+    setModelChanging(true); setModelError('');
+    try { await selectChatModel(session.id, model); onModelChange(model); }
+    catch (error) {setModelError(error instanceof Error ? error.message : '模型切换失败');}
+    finally {setModelChanging(false);}
+  };
+
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -105,13 +135,16 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
     }
   }, [input]);
 
-  const handleSend = () => {
-    const trimmed = input.trim();
-    if ((!trimmed && attachments.length === 0) || isStreaming || uploading) return;
-    // 附件通过结构化字段发送；用户消息气泡只显示用户实际输入的文字。
-    onSend(trimmed, attachments);
-    setInput('');
-    setAttachments([]);
+  const handleSend = async (text = input) => {
+    const trimmed = text.trim();
+    if ((!trimmed && attachments.length === 0) || isStreaming || uploading || modelChanging || snapshotBusy) return;
+    setSnapshotBusy(true); setReferenceError('');
+    try {
+      const references = session.referenceDraft?.length ? await snapshotReferences(session.id, session.referenceDraft.map(r=>r.id)) : [];
+      onSend(trimmed, attachments, references);
+      setInput(''); setAttachments([]);
+    } catch(e) {setReferenceError(e instanceof Error ? e.message : '引用资料失败');}
+    finally {setSnapshotBusy(false);}
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -124,11 +157,14 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
     }
   };
 
-  const inputBox = (hero: boolean) => (
+  const inputBox = (hero: boolean) => readOnly ? <p className="workspace-banner">品牌已归档，请恢复后继续创作。</p> : (
     <div className={`composer ${hero ? 'composer-hero' : ''} ${dragOver ? 'composer-drag' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={(e) => { e.preventDefault(); setDragOver(false); }}
       onDrop={onDrop}>
+      {!!session.referenceDraft?.length && <div className="composer-attachments">{session.referenceDraft.map(r=><span className="attach-chip" key={r.id}>📚 {r.title}<button aria-label="移除引用" onClick={()=>onReferencesChange(session.referenceDraft!.filter(x=>x.id!==r.id))}>×</button></span>)}</div>}
+      {referenceError && <p role="alert">{referenceError}</p>}
+      {referencePicker && <ReferencePicker onClose={()=>setReferencePicker(false)} onPick={items=>{onReferencesChange(items.map(i=>({id:i.id,title:i.title})));setReferencePicker(false);}} />}
       {attachments.length > 0 && (
         <div className="composer-attachments">
           {attachments.map((a) => (
@@ -158,7 +194,19 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
       </div>
       <input ref={fileInputRef} type="file" multiple hidden
         onChange={(e) => { if (e.target.files) doUpload(e.target.files); e.target.value = ''; }} />
+      {modelError && <p className="chat-model-error" role="alert">{modelError}</p>}
       <div className="composer-bar">
+        <button className="composer-attach-btn" disabled={isStreaming || snapshotBusy} onClick={()=>setReferencePicker(true)}>📚 资料</button>
+        <label className="chat-model-picker" title="选择当前对话使用的模型">
+          <select aria-label="选择模型" value={session.model || defaultModel}
+            disabled={isStreaming || modelChanging || modelLoading || !models.length}
+            onChange={e => void changeModel(e.target.value)}>
+            {!models.length && <option value="">{modelLoading ? '加载模型…' : '暂无可用模型'}</option>}
+            {session.model && !models.some(m => m.id === session.model) && <option value={session.model} disabled>原模型不可用，请重新选择</option>}
+            {models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+          {modelChanging && <span>切换中…</span>}
+        </label>
         <button className="composer-attach-btn" onClick={() => fileInputRef.current?.click()}
           disabled={isStreaming || uploading} title={`添加素材（图片/文档）；超过 ${maxMb}MB 的大文件将自动存为本地素材（不走上传）`}>
           <IconPlus size={15} /> {uploading ? '上传中…' : '素材'}
@@ -167,7 +215,7 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
         {isStreaming ? (
           <button className="send-btn" onClick={onStop} title="停止生成"><IconStop size={15} /></button>
         ) : (
-          <button className="send-btn" onClick={handleSend} disabled={(!input.trim() && !attachments.length) || uploading} title="发送"><IconArrowUp size={17} /></button>
+          <button className="send-btn" onClick={() => void handleSend()} disabled={(!input.trim() && !attachments.length) || uploading || modelChanging} title="发送"><IconArrowUp size={17} /></button>
         )}
       </div>
     </div>
@@ -177,10 +225,11 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
   if (isEmpty) {
     return (
       <div className="chat-page">
+      {session.brandSnapshot&&<p className="workspace-banner" data-testid="brand-snapshot">品牌事实：{session.brandSnapshot.name} · 资料版本 {session.brandSnapshot.version}</p>}
         <div className="chat-hero">
           <div className="chat-hero-brand">
-            <img src="./static/easel-icon-transparent.png" alt="" />
-            <span>Easel</span>
+            <PandaSticker large />
+            <span>lumi</span>
           </div>
           <h1 className="chat-hero-title">{greeting()}</h1>
           <p className="chat-hero-sub">从选题到发布，一站式帮你把想法做成能发的内容。</p>
@@ -188,7 +237,7 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
           <div className="suggestions">
             {SUGGESTIONS.map((s) => (
               <button key={s.title} className="card card-hover suggestion-card"
-                onClick={() => { if (!isStreaming) onSend(s.prompt); }}>
+                onClick={() => { if (!isStreaming && !modelChanging) void handleSend(s.prompt); }}>
                 <span className="suggestion-icon">{s.icon}</span>
                 <span className="suggestion-body">
                   <span className="suggestion-title">{s.title}</span>
@@ -208,6 +257,7 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
 
   return (
     <div className="chat-page">
+      {session.brandSnapshot&&<p className="workspace-banner" data-testid="brand-snapshot">品牌事实：{session.brandSnapshot.name} · 资料版本 {session.brandSnapshot.version}</p>}
       <div className="chat-messages">
         <div className="chat-thread">
           {displayMessages.map((msg, i) => {
@@ -222,7 +272,7 @@ export default function ChatPage({ session, stream, onSend, onStop, onResend, on
               if (msg.role === 'user') {
                 actions = {
                   onCopy: copy,
-                  onRetry: isLastFinal
+                  onRetry: isLastFinal && !msg.importedMaterials
                     ? () => onResend(i, msg.content, msg.attachments, msg.agentContent)
                     : undefined,
                   canModify: !isStreaming,

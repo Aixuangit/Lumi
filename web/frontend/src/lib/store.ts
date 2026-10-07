@@ -1,6 +1,9 @@
-import type { UploadedFile, ChatQuestion } from './api';
+import { getWorkspaceBrand } from './workspace';
+import type { UploadedFile, ChatQuestion, ReferenceSnapshot } from './api';
 
 export interface ChatMessage {
+  importedMaterials?: boolean;
+  references?: ReferenceSnapshot[];
   role: 'user' | 'assistant';
   content: string;
   agentContent?: string; // 仅发给 Agent 的增强消息（如附件路径），不在对话页面展示
@@ -10,6 +13,11 @@ export interface ChatMessage {
 }
 
 export interface ChatSession {
+  brandId?: string;
+  brandSnapshot?: {name:string;version:number};
+  importedContext?: string;
+  referenceDraft?: {id:string;title:string}[];
+  model?: string; // Gateway model override for this conversation
   id: string;
   title: string;
   messages: ChatMessage[];
@@ -31,35 +39,17 @@ export interface StreamState {
 
 /** 发布中心草稿：持久化到 localStorage，切页/刷新都不丢。 */
 export interface PublishDraft {
+  brandId?: string;
   title: string;
   body: string;
   platforms: string[];
   overrides: Record<string, string>;
+  media?: string[];
+  source?: { projectPath: string; documentPath: string; projectTitle: string };
   tags: string;   // 话题标签，逗号分隔（小红书绑话题；其它平台按需写入）
 }
-const PUBLISH_KEY = 'easel_publish_draft';
+const PUBLISH_KEY = 'lumi_publish_draft';
 const PREVIOUS_BRAND = ['post', 'craft'].join('');
-
-// One-time reset after clearing the server-side OpenClaw session store.
-const CHAT_RESET_KEY = 'easel_chat_reset_20260902';
-if (!localStorage.getItem(CHAT_RESET_KEY)) {
-  for (const key of [
-    'easel_sessions',
-    'easel-sessions',
-    'easel_active_session',
-    `${PREVIOUS_BRAND}_sessions`,
-    `${PREVIOUS_BRAND}_active_session`,
-  ]) {
-    localStorage.removeItem(key);
-  }
-  for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
-    const key = sessionStorage.key(i);
-    if (key === 'easel_tab_session' || key?.startsWith('easel_pending_turn:')) {
-      sessionStorage.removeItem(key);
-    }
-  }
-  localStorage.setItem(CHAT_RESET_KEY, '1');
-}
 
 function readMigratedLocalValue(key: string, suffix: string): string | null {
   const current = localStorage.getItem(key);
@@ -76,32 +66,32 @@ function readMigratedLocalValue(key: string, suffix: string): string | null {
 const PUBLISH_DEFAULT: PublishDraft = {
   title: '', body: '', platforms: ['xiaohongshu', 'douyin'], overrides: {}, tags: '',
 };
-export function loadPublishDraft(): PublishDraft {
+export function loadPublishDraft(brandId = getWorkspaceBrand()): PublishDraft {
   try {
-    const raw = readMigratedLocalValue(PUBLISH_KEY, 'publish_draft');
+    const raw = localStorage.getItem(`${PUBLISH_KEY}:${brandId}`);
     if (!raw) return { ...PUBLISH_DEFAULT };
     return { ...PUBLISH_DEFAULT, ...(JSON.parse(raw) as PublishDraft) };
   } catch {
     return { ...PUBLISH_DEFAULT };
   }
 }
-export function savePublishDraft(d: PublishDraft): void {
-  try { localStorage.setItem(PUBLISH_KEY, JSON.stringify(d)); } catch { /* quota */ }
+export function savePublishDraft(d: PublishDraft, brandId = getWorkspaceBrand()): void {
+  localStorage.setItem(`${PUBLISH_KEY}:${brandId}`, JSON.stringify({...d,brandId}));
 }
 
-const STORAGE_KEY = 'easel_sessions';
-const ACTIVE_KEY = 'easel_active_session';
+const STORAGE_KEY = 'lumi_sessions';
+const ACTIVE_KEY = 'lumi_active_session';
 const MAX_SESSIONS = 100;
 const TITLE_MAX_CHARS = 24;
 
 /** 上次活跃会话 id：重开网页时据此续接上次对话（而不是丢进新空会话）。 */
-export function loadActiveId(): string | null {
-  try { return readMigratedLocalValue(ACTIVE_KEY, 'active_session'); } catch { return null; }
+export function loadActiveId(brandId = getWorkspaceBrand()): string | null {
+  try { return localStorage.getItem(`${ACTIVE_KEY}:${brandId}`); } catch { return null; }
 }
-export function saveActiveId(id: string | null): void {
+export function saveActiveId(id: string | null, brandId = getWorkspaceBrand()): void {
   try {
-    if (id) localStorage.setItem(ACTIVE_KEY, id);
-    else localStorage.removeItem(ACTIVE_KEY);
+    if (id) localStorage.setItem(`${ACTIVE_KEY}:${brandId}`, id);
+    else localStorage.removeItem(`${ACTIVE_KEY}:${brandId}`);
   } catch { /* quota */ }
 }
 
@@ -139,24 +129,36 @@ export function loadSessions(): ChatSession[] {
 
 /** 保存前清理：只保留最新 1 个空会话（避免空会话无限堆积），并封顶总数。 */
 function prune(sessions: ChatSession[]): ChatSession[] {
-  let keptEmpty = false;
+  const keptEmpty = new Set<string | undefined>();
   const pruned = sessions.filter((s) => {
     if (s.messages.length > 0) return true;
-    if (keptEmpty) return false;
-    keptEmpty = true;
+    if (keptEmpty.has(s.brandId)) return false;
+    keptEmpty.add(s.brandId);
     return true;
   });
-  return pruned.slice(0, MAX_SESSIONS);
+  const counts = new Map<string | undefined, number>();
+  return pruned.filter(s => { const count=(counts.get(s.brandId)||0)+1; counts.set(s.brandId,count); return count<=MAX_SESSIONS; });
 }
 
+let knownSessionIds = new Set<string>();
+let knownSessionValues = new Map<string,string>();
 export function saveSessions(sessions: ChatSession[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(prune(sessions)));
+  const current = loadSessions();
+  const supplied = new Set(sessions.map(s=>s.id));
+  const additions = current.filter(s => !supplied.has(s.id) && !knownSessionIds.has(s.id));
+  // A stale tab must not overwrite another brand's messages.
+  const merged = sessions.map(s => JSON.stringify(s) === knownSessionValues.get(s.id) ? current.find(x=>x.id===s.id) || s : s);
+  const next = prune([...merged, ...additions]);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  knownSessionIds = new Set(next.map(s=>s.id));
+  knownSessionValues = new Map(sessions.map(s=>[s.id,JSON.stringify(s)]));
 }
 
-export function createSession(persona?: string): ChatSession {
+export function createSession(persona?: string, brandId = getWorkspaceBrand()): ChatSession {
   return {
     id: generateId(),
     title: 'New Chat',
+    brandId,
     messages: [],
     persona,
     created: Date.now(),
@@ -280,3 +282,25 @@ export function updateSessionTitle(session: ChatSession): void {
     session.title = generateSessionTitle(first.content || '', session.id);
   }
 }
+
+/** Backup first, commit the migration marker only after every write succeeds. */
+export function migrateWorkspaceStorage(defaultBrandId: string): void {
+  if (localStorage.getItem('lumi_workspace_migration_v1')) return;
+  const sessions = loadSessions();
+  const draft = readMigratedLocalValue(PUBLISH_KEY, 'publish_draft');
+  const active = readMigratedLocalValue(ACTIVE_KEY, 'active_session');
+  if (!localStorage.getItem('lumi_workspace_backup_v1')) {
+    localStorage.setItem('lumi_workspace_backup_v1', JSON.stringify({sessions,draft,active}));
+  }
+  const migrated = sessions.map(s=>({...s,brandId:s.brandId || defaultBrandId}));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+  if (draft) {
+    const parsed = JSON.parse(draft) as PublishDraft;
+    const owner = parsed.brandId || defaultBrandId;
+    if (!localStorage.getItem(`${PUBLISH_KEY}:${owner}`)) savePublishDraft(parsed,owner);
+  }
+  const owner = migrated.find(s=>s.id===active)?.brandId || defaultBrandId;
+  if (active && !localStorage.getItem(`${ACTIVE_KEY}:${owner}`)) saveActiveId(active,owner);
+  localStorage.setItem('lumi_workspace_migration_v1','1');
+}
+export function rememberLoadedSessions(sessions: ChatSession[]) { knownSessionIds = new Set(sessions.map(s=>s.id)); knownSessionValues=new Map(sessions.map(s=>[s.id,JSON.stringify(s)])); }

@@ -53,11 +53,12 @@ export default function MessageBubble({ message, isStreaming, thinking, activity
   if (message.role === 'user') {
     // Attachment-only turns are intentionally invisible; the structured refs
     // remain in session state for retry but never leak paths into the chat UI.
-    if (!message.content.trim()) return null;
+    if (!message.content.trim() && !message.references?.length) return null;
     return (
       <div className="message-row user">
         <div className="msg-col user">
-          <div className="message-bubble user">{message.content}</div>
+          <div className="message-bubble user">{message.importedMaterials ? <details><summary>已导入品牌与参考资料 · 展开查看完整内容</summary><div style={{whiteSpace:'pre-wrap'}}>{message.content}</div></details> : message.content}</div>
+          {message.references?.map(r=><div className="attach-chip" key={r.id}>📚 {r.title} · 引用快照</div>)}
           {actions && <ActionBar actions={actions} />}
         </div>
       </div>

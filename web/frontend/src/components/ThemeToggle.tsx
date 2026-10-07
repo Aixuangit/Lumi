@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 type Theme = 'light' | 'dark';
 // Keep this key in sync with the pre-paint script in index.html.
-const THEME_KEY = 'easel_theme';
+const THEME_KEY = 'lumi_theme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 function readPreference(): Theme | null {

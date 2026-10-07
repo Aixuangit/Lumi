@@ -74,7 +74,7 @@ layer: attribute
 覆盖率）由 `scripts/analyze.py` 确定性完成。**不要用内联 Python 心算，直接调脚本。**
 LLM 只负责选模式、按 Profile 过滤、解读 JSON、写关键发现/方法论/局限性。
 
-1. 检查 Profile 上下文（`=== EASEL ACCOUNT PROFILE ===` 标记），有则取 profile 名。
+1. 检查 Profile 上下文（`=== LUMI ACCOUNT PROFILE ===` 标记），有则取 profile 名。
 2. 调用脚本（`--profile` 须放在子命令前；publish-log.json 不存在时脚本友好报错）：
 
 ```bash

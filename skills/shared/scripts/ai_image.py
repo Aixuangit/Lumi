@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ai_image.py — 通用 AI 文生图 / 图生图 / 图像变体（纯标准库，无第三方依赖）。
 
-复用 Easel 已验证的 ecom-details-image/scripts/generate_image.py 约定：
+复用 Lumi 已验证的 ecom-details-image/scripts/generate_image.py 约定：
   - OpenAI 兼容同步 API（/images/generations、/images/edits、/images/variations）
   - Agnes AI（base_url 主机名含 agnes）：无 /images/edits、/images/variations，
     文生图 / 图生图 / 变体统一打 /images/generations，输入图放 extra_body.image，
@@ -13,6 +13,7 @@
   - IMG_BASE_URL: API 根地址
   - IMG_MODEL:    图片模型名
   - IMG_API_KEY:  API key
+  - IMG_WATERMARK: Seedream 水印开关，默认 false；可设置 true
 兼容别名：
   - IMG_BASE_URL ← OPENAI_BASE_URL / OPENAI_API_BASE / BASE_URL
   - IMG_MODEL    ← OPENAI_IMAGE_MODEL / IMAGE_MODEL / OPENAI_MODEL
@@ -172,6 +173,47 @@ def load_and_require() -> tuple[str, str, str, argparse.Namespace | None]:
 
 
 # ── 模式检测 / 尺寸 ──────────────────────────────────────────
+
+def is_seedream(model: str, base_url: str = "") -> bool:
+    host = (urllib.parse.urlsplit(base_url).hostname or "").lower()
+    return "seedream" in model.lower() or (
+        model.startswith("ep-") and host in {
+            "ark.cn-beijing.volces.com", "ark.ap-southeast.bytepluses.com",
+        }
+    )
+
+
+def seedream_watermark(args: argparse.Namespace) -> bool:
+    explicit = getattr(args, "watermark", None)
+    if explicit is not None:
+        return explicit
+    value = os.environ.get("IMG_WATERMARK", "false").strip().lower()
+    if value not in {"true", "false"}:
+        fail("IMG_WATERMARK 必须为 true 或 false。")
+    return value == "true"
+
+
+def _seedream_generate(base_url: str, api_key: str, model: str, prompt: str,
+                       args: argparse.Namespace, images: list[str] | None) -> dict[str, Any]:
+    """Seedream 文生图、图生图及参考图变体统一使用 JSON generations。"""
+    if getattr(args, "mask", None):
+        fail("Seedream 不支持 OpenAI --mask 参数。请通过提示词描述编辑区域。")
+    payload: dict[str, Any] = {
+        "model": model, "prompt": prompt, "size": args.size,
+        "watermark": seedream_watermark(args),
+    }
+    if images:
+        payload["image"] = images[0] if len(images) == 1 else images
+    # Seedream 5.0 Pro 不支持 n/组图生成，按张请求保留用户指定数量。
+    merged: list[Any] = []
+    for _ in range(max(1, args.n)):
+        result = http_post(_api_url(base_url, "images/generations"), api_key,
+                           payload, timeout=180)
+        data = result.get("data")
+        if not isinstance(data, list) or not data:
+            fail("Seedream 接口返回缺少 data 图片数组。")
+        merged.extend(data)
+    return {"data": merged}
 
 def detect_mode(base_url: str, explicit_mode: str | None) -> str:
     if explicit_mode in ("sync", "async"):
@@ -334,7 +376,17 @@ def _auth_header(api_key: str) -> dict[str, str]:
 
 def _api_url(base_url: str, path: str) -> str:
     """拼端点并按需追加 ?api-version=（IMG_API_VERSION，如 Azure/xhs-maas 网关需要）。"""
-    url = f"{base_url}/{path.lstrip('/')}"
+    # Settings may contain a complete image endpoint; normalize it before
+    # selecting generations/edits rather than appending a second endpoint.
+    parsed = urllib.parse.urlsplit(base_url)
+    root_path = parsed.path.rstrip('/')
+    for endpoint in ('/images/generations', '/images/edits', '/images/variations'):
+        if root_path.endswith(endpoint):
+            root_path = root_path[:-len(endpoint)]
+            break
+    url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc,
+                                  root_path + '/' + path.lstrip('/'),
+                                  parsed.query, parsed.fragment))
     ver = os.environ.get("IMG_API_VERSION", "").strip()
     if ver:
         url += ("&" if "?" in url else "?") + f"api-version={ver}"
@@ -555,6 +607,9 @@ def cmd_text2img(args: argparse.Namespace) -> None:
     elif detect_provider(base_url) == "agnes":
         result = _agnes_generate(base_url, api_key, model, prompt, args, images=None)
         paths = save_sync_data(result, args.output, args.format)
+    elif is_seedream(model, base_url):
+        result = _seedream_generate(base_url, api_key, model, prompt, args, images=None)
+        paths = save_sync_data(result, args.output, args.format)
     else:
         payload = {"model": model, "prompt": prompt, "n": args.n, "size": args.size}
         if args.quality:
@@ -573,6 +628,10 @@ def cmd_img2img(args: argparse.Namespace) -> None:
     prompt = (args.prompt or "").strip()
     if not prompt:
         fail("prompt 不能为空。")
+    inputs = [args.image, *getattr(args, "reference_image", [])]
+    # URL results may change the requested suffix; protect input files either way.
+    if any(Path(args.output).resolve().with_suffix("") == Path(path).resolve().with_suffix("") for path in inputs):
+        fail("输出路径不能覆盖输入参考图，请使用新的成品路径。")
     base_url, model, api_key, _ = load_and_require()
     mode = detect_mode(base_url, args.mode)
     print(f"[img2img] 模式={mode} base_url={base_url} model={model} image={args.image}",
@@ -583,7 +642,7 @@ def cmd_img2img(args: argparse.Namespace) -> None:
         payload: dict[str, Any] = {
             "model": model, "prompt": prompt, "n": args.n,
             "size": size_to_ratio(args.size), "resolution": args.resolution,
-            "image_urls": [encode_image_data_uri(args.image)],
+            "image_urls": [encode_image_data_uri(path) for path in [args.image, *getattr(args, "reference_image", [])]],
         }
         paths = run_async(base_url, api_key, payload, args.output, args.format,
                           args.poll_interval, args.timeout)
@@ -593,14 +652,43 @@ def cmd_img2img(args: argparse.Namespace) -> None:
         if args.mask:
             fail("Agnes 不支持 --mask 局部编辑（无 /images/edits 端点）。")
         result = _agnes_generate(base_url, api_key, model, prompt, args,
-                                 images=[encode_image_data_uri(args.image)])
+                                 images=[encode_image_data_uri(path) for path in [args.image, *getattr(args, "reference_image", [])]])
+        paths = save_sync_data(result, args.output, args.format)
+    elif is_seedream(model, base_url):
+        result = _seedream_generate(base_url, api_key, model, prompt, args,
+                                   images=[encode_image_data_uri(path) for path in
+                                           [args.image, *getattr(args, "reference_image", [])]])
         paths = save_sync_data(result, args.output, args.format)
     else:
-        # OpenAI 兼容 /images/edits：优先 multipart，失败时回退 JSON data-uri
+        # OpenAI 兼容 /images/edits：multipart 上传。
         result = _post_edits_multipart(base_url, api_key, model, prompt, args)
         paths = save_sync_data(result, args.output, args.format)
 
+    if getattr(args, "require_new_image", False):
+        _check_new_images(inputs, paths)
     _print_results(paths)
+
+
+def _check_new_images(inputs: list[str], paths: list[Path]) -> None:
+    from image_compare import compare_images
+    rejected = []
+    for path in paths:
+        try:
+            checks = [{"input":Path(source).name, **compare_images(source, path)} for source in inputs]
+        except (OSError, ValueError) as exc:
+            fail(f"无法执行生成差异检查：{exc}，不得将该结果判为通过。")
+        assets = path.parent / "assets"
+        assets.mkdir(parents=True, exist_ok=True)
+        report = assets / f"{path.name}.comparison.json"
+        report.write_text(json.dumps({"output":path.name, "checks":checks}, ensure_ascii=False, indent=2), encoding="utf-8")
+        if any(check["status"] != "different" for check in checks):
+            # Keep failed provider output for diagnosis, out of the deliverable list.
+            failed = assets / f"unchanged-{time.time_ns()}-{path.name}"
+            path.rename(failed)
+            rejected.append(str(failed))
+    if rejected:
+        fail("生成差异检查失败：返回图与输入图相同或结构几乎未变；已保留到 assets，不能作为新图交付。"
+             "请查看 comparison.json，写出具体重生成差异后在已有授权范围内返工，禁止无上限自动重试。", 3)
 
 
 def _post_edits_multipart(base_url: str, api_key: str, model: str,
@@ -613,7 +701,10 @@ def _post_edits_multipart(base_url: str, api_key: str, model: str,
         fail(f"无法读取输入图片：{exc}")
         return {}
     fields = {"model": model, "prompt": prompt, "n": str(args.n), "size": args.size}
-    files = [("image", path.name, mime, img_bytes)]
+    files = [("image[]" if getattr(args, "reference_image", []) else "image", path.name, mime, img_bytes)]
+    for reference in getattr(args, "reference_image", []):
+        rpath, rmime = _check_image(reference)
+        files.append(("image[]", rpath.name, rmime, rpath.read_bytes()))
     if args.mask:
         mpath, mmime = _check_image(args.mask)
         try:
@@ -651,7 +742,7 @@ def _post_edits_multipart(base_url: str, api_key: str, model: str,
 
 def _encode_multipart(fields: dict[str, str],
                       files: list[tuple[str, str, str, bytes]]) -> tuple[bytes, str]:
-    boundary = f"----EaselBoundary{int(time.time() * 1000)}"
+    boundary = f"----LumiBoundary{int(time.time() * 1000)}"
     buf = bytearray()
     for name, value in fields.items():
         buf += f"--{boundary}\r\n".encode()
@@ -691,6 +782,11 @@ def cmd_variations(args: argparse.Namespace) -> None:
         prompt = args.prompt or "generate a variation of the reference image"
         result = _agnes_generate(base_url, api_key, model, prompt, args,
                                  images=[encode_image_data_uri(args.image)])
+        paths = save_sync_data(result, args.output, args.format)
+    elif is_seedream(model, base_url):
+        result = _seedream_generate(base_url, api_key, model,
+                                   args.prompt or "generate a variation of the reference image",
+                                   args, images=[encode_image_data_uri(args.image)])
         paths = save_sync_data(result, args.output, args.format)
     else:
         path, mime = _check_image(args.image)
@@ -786,6 +882,8 @@ def _add_common_output(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--output", "-o", required=True,
                     help="输出路径：目录（多张自动编号）或含扩展名的单文件；必须位于 outputs/<人类可读主题>/。")
     sp.add_argument("--n", type=int, default=1, help="生成数量，默认 1。")
+    sp.add_argument("--watermark", action=argparse.BooleanOptionalAction, default=None,
+                    help="Seedream 水印开关；默认关闭，可用 --watermark 开启或 --no-watermark 关闭。")
     sp.add_argument("--size", default="1024x1024",
                     help="尺寸。同步用像素（1024x1024 等），异步用比例（1:1、16:9 等）。默认 1024x1024。")
     sp.add_argument("--mode", choices=("sync", "async"),
@@ -815,7 +913,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p_i2i = sub.add_parser("img2img", help="图生图/图像编辑：--prompt + --image → 新图")
     p_i2i.add_argument("--prompt", required=True, help="编辑/改图指令 Prompt。")
     p_i2i.add_argument("--image", required=True, help="输入图片路径。")
+    p_i2i.add_argument("--reference-image", action="append", default=[], help="额外品牌参考图，可重复指定；按输入顺序传入。")
     p_i2i.add_argument("--mask", help="可选遮罩图（仅 OpenAI 同步 /images/edits 局部编辑用）。")
+    p_i2i.add_argument("--require-new-image", action="store_true",
+                       help="整张重新生成验收：相同/近乎相同的返回图保留为失败产物，退出码 3；需要 Pillow。")
     _add_common_output(p_i2i)
     p_i2i.set_defaults(func=cmd_img2img)
 

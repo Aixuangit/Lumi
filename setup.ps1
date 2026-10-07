@@ -5,7 +5,7 @@ $Venv = Join-Path $Root '.venv'
 $Python = Join-Path $Venv 'Scripts\python.exe'
 $env:PYTHONUTF8 = '1'
 
-function Info($Message) { Write-Host "[easel] $Message" -ForegroundColor Cyan }
+function Info($Message) { Write-Host "[lumi] $Message" -ForegroundColor Cyan }
 function Ok($Message) { Write-Host "  [OK] $Message" -ForegroundColor Green }
 function Fail($Message) { Write-Error $Message; exit 1 }
 function Require-Command($Name, $Hint) { if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) { Fail "$Name 未找到。$Hint" } }
@@ -28,14 +28,14 @@ function Read-Secret($Prompt) {
     return [System.Net.NetworkCredential]::new('', $secure).Password
 }
 function OpenClaw-Config($Key, $Value, [switch]$Json) {
-    $arguments = @('--profile','easel','config','set',$Key,$Value)
+    $arguments = @('--profile','lumi','config','set',$Key,$Value)
     if ($Json) { $arguments += '--strict-json' }
     & openclaw @arguments 2>&1 | Where-Object { $_ -notmatch '^No change$' }
     if ($LASTEXITCODE -ne 0) { Fail "OpenClaw 配置失败：$Key" }
 }
 # 尽力而为版：写入失败不 Fail，只返回是否成功，用于探测不同 OpenClaw 版本接受哪套配置 key。
 function Try-OpenClawConfig($Key, $Value, [switch]$Json) {
-    $arguments = @('--profile','easel','config','set',$Key,$Value)
+    $arguments = @('--profile','lumi','config','set',$Key,$Value)
     if ($Json) { $arguments += '--strict-json' }
     & openclaw @arguments 2>&1 | Out-Null
     return ($LASTEXITCODE -eq 0)
@@ -44,10 +44,10 @@ function Try-OpenClawConfig($Key, $Value, [switch]$Json) {
 # 双引号：任何含 JSON 的 config set 都会变成裸键值、--strict-json 解析失败（见 issue #41）。
 # 这里改走 --batch-file：argv 里只出现临时文件路径（无引号字符），JSON 从文件读，5.1/7 行为一致。
 function OpenClaw-ConfigBatch($Operations) {
-    $batchPath = Join-Path ([System.IO.Path]::GetTempPath()) "easel-config-set-$(Get-Random).json"
+    $batchPath = Join-Path ([System.IO.Path]::GetTempPath()) "lumi-config-set-$(Get-Random).json"
     try {
         [System.IO.File]::WriteAllText($batchPath, (ConvertTo-Json -InputObject $Operations -Depth 40 -Compress))
-        & openclaw --profile easel config set --batch-file $batchPath 2>&1 | Where-Object { $_ -notmatch '^No change$' }
+        & openclaw --profile lumi config set --batch-file $batchPath 2>&1 | Where-Object { $_ -notmatch '^No change$' }
         if ($LASTEXITCODE -eq 0) { return }
         # 老版本 openclaw 不认 --batch-file：退回逐条写入（PS7 可用；Windows PS5.1 下请升级 openclaw）
         Write-Warning '当前 OpenClaw 不支持 --batch-file，退回逐条写入；建议 npm i -g openclaw@latest 升级。'
@@ -79,7 +79,7 @@ print(json.dumps(p))
     OpenClaw-ConfigBatch @(@{ path = 'models.providers.anthropic'; value = ($seed | ConvertFrom-Json) })
 }
 
-Write-Host "`nEasel · Windows 安装向导" -ForegroundColor Magenta
+Write-Host "`nLumi · Windows 安装向导" -ForegroundColor Magenta
 Info '检查系统环境...'
 Ensure-Command 'git' 'Git.Git' '请安装 Git for Windows 并加入 PATH。'
 Ensure-Command 'node' 'OpenJS.NodeJS.LTS' '请安装 Node.js 24.16+ 并加入 PATH。'
@@ -103,11 +103,11 @@ Ok '系统环境检查完成'
 Info '安装 OpenClaw...'
 if (-not (Get-Command openclaw -ErrorAction SilentlyContinue)) { & npm install -g openclaw@latest --loglevel warn; if ($LASTEXITCODE -ne 0) { Fail 'OpenClaw 安装失败。' } }
 Require-Command 'openclaw' '请确认 npm 全局 bin 已加入 PATH。'
-Info '安装 Easel Python 依赖...'
+Info '安装 Lumi Python 依赖...'
 & $Python -m pip install --upgrade pip --progress-bar on
 if ($LASTEXITCODE -ne 0) { Fail 'pip 升级失败。' }
 & $Python -m pip install -e $Root --prefer-binary --progress-bar on
-if ($LASTEXITCODE -ne 0) { Fail 'Easel Python 依赖安装失败。' }
+if ($LASTEXITCODE -ne 0) { Fail 'Lumi Python 依赖安装失败。' }
 Info '构建 Web 前端...'
 $Frontend = Join-Path $Root 'web\frontend'
 Push-Location $Frontend
@@ -121,9 +121,9 @@ Info '安装 Playwright Chromium...'
 & $Python -m playwright install chromium
 if ($LASTEXITCODE -ne 0) { Fail 'Playwright Chromium 安装失败。' }
 
-Info '准备 Easel OpenClaw profile...'
+Info '准备 Lumi OpenClaw profile...'
 $onboardHelp = (& openclaw onboard --help 2>&1 | Out-String)
-$onboardArgs = @('--profile','easel','onboard','--non-interactive','--mode','local','--accept-risk')
+$onboardArgs = @('--profile','lumi','onboard','--non-interactive','--mode','local','--accept-risk')
 foreach ($flag in @('--skip-health','--skip-channels','--skip-skills','--skip-ui','--skip-hooks','--skip-search','--skip-daemon')) {
     if ($onboardHelp -match [regex]::Escape($flag)) { $onboardArgs += $flag }
 }
@@ -132,9 +132,9 @@ if ($onboardHelp -match '--no-install-daemon' -and $onboardHelp -notmatch '--ski
 if ($LASTEXITCODE -ne 0) { Fail 'OpenClaw profile 初始化失败，请检查上方输出。' }
 
 Info '同步 skills 与 workspace...'
-# workspace 目标不能写死：OpenClaw 的默认布局变过（2026.6.x 是 ~\.openclaw\workspace-easel，
-# 2026.9.x 起是 ~\.openclaw-easel\workspace）。写死其一就会在另一个版本上装到 agent 不读的
-# 目录里，而这里和 doctor 都照样报成功（issue #19）。统一问 easel\openclaw_workspace.py。
+# workspace 目标不能写死：OpenClaw 的默认布局变过（2026.6.x 是 ~\.openclaw\workspace-lumi，
+# 2026.9.x 起是 ~\.openclaw-lumi\workspace）。写死其一就会在另一个版本上装到 agent 不读的
+# 目录里，而这里和 doctor 都照样报成功（issue #19）。统一问 lumi\openclaw_workspace.py。
 #
 # 这段有两个 Windows 专属的坑，改动前请先看明白：
 #   1. 顶上是 $ErrorActionPreference='Stop'。此时只要对原生命令做任何 stderr 重定向
@@ -148,7 +148,7 @@ $workspace = ''
 $prevOutEnc = [Console]::OutputEncoding
 try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-    $wsOut = & $Python (Join-Path $Root 'easel\openclaw_workspace.py')
+    $wsOut = & $Python (Join-Path $Root 'lumi\openclaw_workspace.py')
     if ($LASTEXITCODE -eq 0) { $workspace = ($wsOut | Select-Object -Last 1) }
 } catch {
     Write-Warning "解析 workspace 时出错：$($_.Exception.Message)"
@@ -158,12 +158,12 @@ try {
 $workspace = "$workspace".Trim()
 if ([string]::IsNullOrWhiteSpace($workspace)) {
     # 走到这里说明 Python 压根没跑起来（解析器内部的逐级退化没机会执行）。先认用户的显式覆盖。
-    if ($env:EASEL_OPENCLAW_WORKSPACE) {
-        $workspace = $env:EASEL_OPENCLAW_WORKSPACE
+    if ($env:LUMI_OPENCLAW_WORKSPACE) {
+        $workspace = $env:LUMI_OPENCLAW_WORKSPACE
     } else {
-        $workspace = Join-Path $HOME '.openclaw-easel\workspace'
+        $workspace = Join-Path $HOME '.openclaw-lumi\workspace'
     }
-    Write-Warning "无法向 openclaw 问出 workspace，回退到 $workspace；若 agent 读不到技能，请设 EASEL_OPENCLAW_WORKSPACE 后重跑。"
+    Write-Warning "无法向 openclaw 问出 workspace，回退到 $workspace；若 agent 读不到技能，请设 LUMI_OPENCLAW_WORKSPACE 后重跑。"
 }
 Info "  workspace → $workspace"
 $skills = Join-Path $workspace 'skills'
@@ -172,7 +172,7 @@ if (Test-Path (Join-Path $Root 'skills\openclaw')) { Copy-Item (Join-Path $Root 
 Copy-Item (Join-Path $Root 'openclaw\workspace\*.md') $workspace -Force -ErrorAction SilentlyContinue
 $context = Join-Path $workspace 'CONTEXT.md'
 @"
-# Easel 项目路径
+# Lumi 项目路径
 
 项目根目录：$Root
 产物输出到：$(Join-Path $Root 'outputs')
@@ -182,7 +182,7 @@ $context = Join-Path $workspace 'CONTEXT.md'
 $shared = Join-Path $workspace 'shared'
 if (Test-Path $shared) { Remove-Item $shared -Recurse -Force }
 if (Test-Path (Join-Path $Root 'skills\shared')) { Copy-Item (Join-Path $Root 'skills\shared') $shared -Recurse -Force }
-$profilesLink = Join-Path $workspace 'easel-profiles'
+$profilesLink = Join-Path $workspace 'lumi-profiles'
 if (Test-Path $profilesLink) {
     $profileItem = Get-Item $profilesLink -Force
     if ($profileItem.LinkType -ne 'Junction') { Fail "$profilesLink 已存在但不是项目 profiles Junction，请移走后重试。" }
@@ -198,7 +198,7 @@ $envPath = Join-Path $Root '.env'
 if (-not (Test-Path $envPath)) { Copy-Item (Join-Path $Root '.env.example') $envPath }
 $envValues = Read-EnvFile $envPath
 function Is-UsableKey($Value) { return -not [string]::IsNullOrWhiteSpace($Value) -and $Value -notmatch 'REPLACE_ME|your[-_ ]?api[-_ ]?key' }
-if (-not (Is-UsableKey $envValues['ANTHROPIC_API_KEY']) -and -not (Is-UsableKey $envValues['OPENAI_API_KEY']) -and -not (Is-UsableKey $envValues['ANTHROPIC_AUTH_TOKEN']) -and -not (Is-UsableKey $envValues['EASEL_LLM_API_KEY']) -and -not (Is-UsableKey $envValues['OPENAI_MAAS_API_KEY'])) {
+if (-not (Is-UsableKey $envValues['ANTHROPIC_API_KEY']) -and -not (Is-UsableKey $envValues['OPENAI_API_KEY']) -and -not (Is-UsableKey $envValues['ANTHROPIC_AUTH_TOKEN']) -and -not (Is-UsableKey $envValues['LUMI_LLM_API_KEY']) -and -not (Is-UsableKey $envValues['OPENAI_MAAS_API_KEY'])) {
     $choice = Read-Host '模型服务：1 Anthropic / 2 OpenAI-compatible / 0 稍后配置 [1]'
     if ($choice -eq '2') { $key = Read-Secret 'OpenAI API Key（不会回显）'; $url = Read-Host 'Base URL [https://api.openai.com/v1]'; $model = Read-Host '模型 [gpt-4o]'; Add-Content $envPath "`nOPENAI_API_KEY=$key`nOPENAI_BASE_URL=$url`nOPENAI_MODEL=$model" }
     elseif ($choice -eq '1' -or [string]::IsNullOrWhiteSpace($choice)) { $key = Read-Secret 'Anthropic API Key（不会回显）'; $model = Read-Host '模型 [anthropic/claude-sonnet-4-6]'; Add-Content $envPath "`nANTHROPIC_API_KEY=$key`nCLAUDE_MODEL=$model" }
@@ -208,7 +208,7 @@ $envValues = Read-EnvFile $envPath
 # 部分 OpenClaw 版本执行 config unset 后会把字段留成 null 而非真正删除该键，
 # 一旦落盘就再也无法通过 config set/doctor --fix 修复（每次校验都先失败）。
 # 这里在写入任何配置前，先把 models.providers.* 下残留的 null 叶子节点原地清空。
-$openclawJson = Join-Path $HOME '.openclaw-easel\openclaw.json'
+$openclawJson = Join-Path $HOME '.openclaw-lumi\openclaw.json'
 if (Test-Path $openclawJson) {
     @'
 import json, sys
@@ -262,11 +262,11 @@ if ((Is-UsableKey $envValues['OPENAI_MAAS_API_KEY']) -and $envValues.ContainsKey
         @{ path = 'models.providers.openai.models'; value = @(@{ id = $model; name = 'OpenAI model'; reasoning = $true; input = @('text', 'image') }) },
         @{ path = 'agents.defaults.model.primary'; value = "openai/$model" }
     )
-} elseif ((Is-UsableKey $envValues['EASEL_LLM_API_KEY']) -and $envValues.ContainsKey('EASEL_LLM_BASE_URL')) {
+} elseif ((Is-UsableKey $envValues['LUMI_LLM_API_KEY']) -and $envValues.ContainsKey('LUMI_LLM_BASE_URL')) {
     # 原子写入整块 provider（含 header 与 anthropic-version）；整块替换会顺带清掉旧的专用 header。
-    $hdr = if ($envValues.ContainsKey('EASEL_LLM_API_KEY_HEADER')) { $envValues['EASEL_LLM_API_KEY_HEADER'] } else { 'api-key' }
-    $ver = if ($envValues.ContainsKey('EASEL_LLM_ANTHROPIC_VERSION')) { $envValues['EASEL_LLM_ANTHROPIC_VERSION'] } else { '2023-06-01' }
-    Write-AnthropicProvider $envValues['EASEL_LLM_BASE_URL'] $envValues['EASEL_LLM_API_KEY'] $hdr $ver
+    $hdr = if ($envValues.ContainsKey('LUMI_LLM_API_KEY_HEADER')) { $envValues['LUMI_LLM_API_KEY_HEADER'] } else { 'api-key' }
+    $ver = if ($envValues.ContainsKey('LUMI_LLM_ANTHROPIC_VERSION')) { $envValues['LUMI_LLM_ANTHROPIC_VERSION'] } else { '2023-06-01' }
+    Write-AnthropicProvider $envValues['LUMI_LLM_BASE_URL'] $envValues['LUMI_LLM_API_KEY'] $hdr $ver
     $anthropicSynced = $true
     OpenClaw-Config 'agents.defaults.model.primary' $(if ($envValues.ContainsKey('CLAUDE_MODEL')) { $envValues['CLAUDE_MODEL'] } else { 'anthropic/claude-sonnet-4-6' })
 } elseif ((Is-UsableKey $envValues['ANTHROPIC_AUTH_TOKEN']) -and $envValues.ContainsKey('ANTHROPIC_BASE_URL')) {
@@ -282,9 +282,9 @@ if ((Is-UsableKey $envValues['OPENAI_MAAS_API_KEY']) -and $envValues.ContainsKey
     $anthropicSynced = $true
     OpenClaw-Config 'agents.defaults.model.primary' $(if ($envValues.ContainsKey('CLAUDE_MODEL')) { $envValues['CLAUDE_MODEL'] } else { 'anthropic/claude-sonnet-4-6' })
 }
-$embeddingKeyNames = @('EASEL_EMBEDDING_API_KEY', 'EASEL_EMBEDDINGS_API_KEY', 'OPENAI_EMBEDDING_API_KEY', 'EMBEDDING_API_KEY', 'EMBEDDINGS_API_KEY')
-$embeddingUrlNames = @('EASEL_EMBEDDING_BASE_URL', 'EASEL_EMBEDDINGS_BASE_URL', 'OPENAI_EMBEDDING_BASE_URL', 'EMBEDDING_BASE_URL', 'EMBEDDINGS_BASE_URL')
-$embeddingModelNames = @('EASEL_EMBEDDING_MODEL', 'EASEL_EMBEDDINGS_MODEL', 'OPENAI_EMBEDDING_MODEL', 'EMBEDDING_MODEL', 'EMBEDDINGS_MODEL')
+$embeddingKeyNames = @('LUMI_EMBEDDING_API_KEY', 'LUMI_EMBEDDINGS_API_KEY', 'OPENAI_EMBEDDING_API_KEY', 'EMBEDDING_API_KEY', 'EMBEDDINGS_API_KEY')
+$embeddingUrlNames = @('LUMI_EMBEDDING_BASE_URL', 'LUMI_EMBEDDINGS_BASE_URL', 'OPENAI_EMBEDDING_BASE_URL', 'EMBEDDING_BASE_URL', 'EMBEDDINGS_BASE_URL')
+$embeddingModelNames = @('LUMI_EMBEDDING_MODEL', 'LUMI_EMBEDDINGS_MODEL', 'OPENAI_EMBEDDING_MODEL', 'EMBEDDING_MODEL', 'EMBEDDINGS_MODEL')
 $embeddingKey = $embeddingKeyNames | Where-Object { Is-UsableKey $envValues[$_] } | Select-Object -First 1
 $embeddingUrl = $embeddingUrlNames | Where-Object { -not [string]::IsNullOrWhiteSpace($envValues[$_]) } | Select-Object -First 1
 $embeddingModel = $embeddingModelNames | Where-Object { -not [string]::IsNullOrWhiteSpace($envValues[$_]) } | Select-Object -First 1
@@ -317,13 +317,13 @@ if (-not (Try-OpenClawConfig 'gateway.http.endpoints.chatCompletions.enabled' 't
 # timeoutSeconds，会报 Unrecognized key 并拒绝写入。这里吞掉这条噪音、绝不让它中断安装；
 # 新版本 OpenClaw 才会真正把它调到 600s。想彻底拿到更长超时，请 npm i -g openclaw@latest 升级。
 if ($anthropicSynced) {
-    & openclaw --profile easel config set models.providers.anthropic.timeoutSeconds 600 2>&1 |
+    & openclaw --profile lumi config set models.providers.anthropic.timeoutSeconds 600 2>&1 |
         Where-Object { $_ -notmatch '^No change$' -and $_ -notmatch '[Uu]nrecognized key' -and $_ -notmatch 'timeoutSeconds' } | Out-Null
 }
-& openclaw --profile easel config validate
+& openclaw --profile lumi config validate
 if ($LASTEXITCODE -ne 0) { Fail 'OpenClaw 配置校验失败。' }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts\gateway.ps1') start
-if ($LASTEXITCODE -ne 0) { Fail 'Easel Gateway 启动失败。' }
-Ok 'Easel Windows 安装完成'
-Write-Host "启动 Web：$Venv\Scripts\easel.exe web" -ForegroundColor Cyan
-Write-Host "检查环境：$Venv\Scripts\easel.exe doctor" -ForegroundColor Cyan
+if ($LASTEXITCODE -ne 0) { Fail 'Lumi Gateway 启动失败。' }
+Ok 'Lumi Windows 安装完成'
+Write-Host "启动 Web：$Venv\Scripts\lumi.exe web" -ForegroundColor Cyan
+Write-Host "检查环境：$Venv\Scripts\lumi.exe doctor" -ForegroundColor Cyan

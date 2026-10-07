@@ -2,15 +2,15 @@
 set -euo pipefail
 
 # ============================================================
-# Easel 一键安装
-# 用法: git clone <repo> && cd Easel && bash setup.sh
+# Lumi 一键安装
+# 用法: git clone <repo> && cd Lumi && bash setup.sh
 #
-# 环境隔离：所有 OpenClaw 配置存在 ~/.openclaw-easel/
+# 环境隔离：所有 OpenClaw 配置存在 ~/.openclaw-lumi/
 # 不影响用户本机已有的 OpenClaw 配置
 # ============================================================
 
 PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
-PROFILE="easel"
+PROFILE="lumi"
 OC="openclaw --profile $PROFILE"
 
 # macOS ships Bash 3.2; keep the installer portable to that baseline.
@@ -28,7 +28,7 @@ MAGENTA='\033[0;35m'
 DIM='\033[2m'
 NC='\033[0m'
 
-info()  { echo -e "${CYAN}[easel]${NC} $*"; }
+info()  { echo -e "${CYAN}[lumi]${NC} $*"; }
 ok()    { echo -e "${GREEN}  ✓${NC} $*"; }
 warn()  { echo -e "${YELLOW}  ⚠${NC} $*"; }
 ask()   { if [ -t 0 ]; then printf "${CYAN}  ?${NC} %s " "$1" >&2; read -r REPLY; printf '%s' "$REPLY"; else printf ''; fi; }
@@ -39,7 +39,7 @@ run_with_progress() {
     local label log_file pid started elapsed frame
     label="$1"
     shift
-    log_file="$(mktemp "${TMPDIR:-/tmp}/easel-install.XXXXXX")"
+    log_file="$(mktemp "${TMPDIR:-/tmp}/lumi-install.XXXXXX")"
     "$@" >"$log_file" 2>&1 &
     pid=$!
     started=$(date +%s)
@@ -69,10 +69,10 @@ run_with_progress() {
 
 clear 2>/dev/null || true
 echo -e "\n${CYAN}╭────────────────────────────────────────────────────╮${NC}"
-echo -e "${CYAN}│${NC}  ${MAGENTA}Easel${NC} · 社媒内容工作台安装向导                 ${CYAN}│${NC}"
+echo -e "${CYAN}│${NC}  ${MAGENTA}Lumi${NC} · 社媒内容工作台安装向导                 ${CYAN}│${NC}"
 echo -e "${CYAN}│${NC}  ${DIM}OpenClaw-powered · Linux / macOS${NC}                 ${CYAN}│${NC}"
 echo -e "${CYAN}╰────────────────────────────────────────────────────╯${NC}"
-echo -e "\n${DIM}  Easel 会使用独立 profile ~/.openclaw-${PROFILE}/，不会覆盖已有 OpenClaw。${NC}\n"
+echo -e "\n${DIM}  Lumi 会使用独立 profile ~/.openclaw-${PROFILE}/，不会覆盖已有 OpenClaw。${NC}\n"
 
 # ---- 1. Node.js >= 24.16 ----
 # 跟随 openclaw@latest 的引擎要求：当前 2026.9.x 需要 Node >=24.16.0 <25 || >=26.1.0
@@ -131,7 +131,7 @@ if command -v python3 >/dev/null 2>&1; then
         exit 1
     fi
 else
-    echo "未找到 python3；Easel 需要 Python 3.10+。" >&2
+    echo "未找到 python3；Lumi 需要 Python 3.10+。" >&2
     exit 1
 fi
 if [ -t 0 ]; then
@@ -195,13 +195,13 @@ else
 fi
 
 # ---- 2. npm 源 ----
-# 镜像选择：EASEL_NPM_REGISTRY 显式指定 > 连通性探测自动选择 > 默认官方源。
+# 镜像选择：LUMI_NPM_REGISTRY 显式指定 > 连通性探测自动选择 > 默认官方源。
 # 国内网络直连 registry.npmjs.org 经常极慢或超时（OpenClaw 安装是全流程最常
 # 失败的一步），探测成功（≤3s）才用官方源；失败自动回落 npmmirror。
 # 注意不再 `npm config set registry` 写用户全局配置 —— 改为安装命令上挂
 # --registry，只影响本次安装，装完用户 npm 配置一个字节都没动。
 step "2/8" "准备 Node.js 工具链" "选择 npm registry"
-NPM_REGISTRY="${EASEL_NPM_REGISTRY:-}"
+NPM_REGISTRY="${LUMI_NPM_REGISTRY:-}"
 if [ -z "$NPM_REGISTRY" ]; then
     if npm ping --registry https://registry.npmjs.org --fetch-timeout=5000 \
         --fetch-retries=0 --fetch-retry-mintimeout=0 >/dev/null 2>&1; then
@@ -209,10 +209,10 @@ if [ -z "$NPM_REGISTRY" ]; then
         ok "npm registry: npmjs.org（连通性正常）"
     else
         NPM_REGISTRY="https://registry.npmmirror.com"
-        warn "npmjs.org 连通性差，自动使用国内镜像 npmmirror.com（可用 EASEL_NPM_REGISTRY 覆盖）"
+        warn "npmjs.org 连通性差，自动使用国内镜像 npmmirror.com（可用 LUMI_NPM_REGISTRY 覆盖）"
     fi
 else
-    ok "npm registry: $NPM_REGISTRY（EASEL_NPM_REGISTRY 指定）"
+    ok "npm registry: $NPM_REGISTRY（LUMI_NPM_REGISTRY 指定）"
 fi
 NPM_REGISTRY_ARGS=(--registry "$NPM_REGISTRY")
 
@@ -244,9 +244,9 @@ else
 fi
 OC="$OPENCLAW_BIN --profile $PROFILE"
 
-# ---- 4. 初始化 Easel 专属 OpenClaw profile ----
-step "4/8" "初始化 Easel profile" "独立配置、独立 workspace、独立 Gateway"
-info "初始化 Easel profile (--profile $PROFILE)..."
+# ---- 4. 初始化 Lumi 专属 OpenClaw profile ----
+step "4/8" "初始化 Lumi profile" "独立配置、独立 workspace、独立 Gateway"
+info "初始化 Lumi profile (--profile $PROFILE)..."
 if [ -f "$HOME/.openclaw-${PROFILE}/openclaw.json" ]; then
     ok "Profile 已存在"
 else
@@ -274,12 +274,12 @@ else
     ok "Profile 初始化完成 → ~/.openclaw-${PROFILE}/"
 fi
 
-# ---- 5. 安装 easel CLI ----
-step "5/8" "安装 Easel 运行依赖" "Web · 媒体 · 浏览器发布"
-info "[1/2] 安装 Python 依赖与 easel CLI..."
-# pip 镜像：EASEL_PIP_INDEX 显式指定 > 官方源连通性探测 > 默认官方源（同 npm 逻辑）。
+# ---- 5. 安装 lumi CLI ----
+step "5/8" "安装 Lumi 运行依赖" "Web · 媒体 · 浏览器发布"
+info "[1/2] 安装 Python 依赖与 lumi CLI..."
+# pip 镜像：LUMI_PIP_INDEX 显式指定 > 官方源连通性探测 > 默认官方源（同 npm 逻辑）。
 # 国内直连 pypi.org 装依赖（fastapi/playwright 等）经常超时；探测失败自动回落清华源。
-PIP_INDEX="${EASEL_PIP_INDEX:-}"
+PIP_INDEX="${LUMI_PIP_INDEX:-}"
 if [ -z "$PIP_INDEX" ]; then
     # timeout 8 兜底：urlopen 的 timeout=4 不含 DNS 解析卡死等极端情形（macOS 无
     # coreutils timeout，command -v 判空时退化为仅靠 urlopen 自身超时）。
@@ -293,11 +293,11 @@ if [ -z "$PIP_INDEX" ]; then
         ok "PyPI: pypi.org（连通性正常）"
     else
         PIP_INDEX_ARGS=(-i "https://pypi.tuna.tsinghua.edu.cn/simple")
-        warn "pypi.org 连通性差，自动使用清华镜像（可用 EASEL_PIP_INDEX 覆盖）"
+        warn "pypi.org 连通性差，自动使用清华镜像（可用 LUMI_PIP_INDEX 覆盖）"
     fi
 else
     PIP_INDEX_ARGS=(-i "$PIP_INDEX")
-    ok "PyPI: $PIP_INDEX（EASEL_PIP_INDEX 指定）"
+    ok "PyPI: $PIP_INDEX（LUMI_PIP_INDEX 指定）"
 fi
 # --prefer-binary: 新版 biliup 常先发 sdist 后补 wheel，源码构建要求最新 rustc；优先选有 wheel 的旧版本
 PIP_ARGS=(install -e "$PROJECT_ROOT" --prefer-binary --progress-bar on ${PIP_INDEX_ARGS[@]+"${PIP_INDEX_ARGS[@]}"})
@@ -306,13 +306,13 @@ if [ "$(id -u)" -eq 0 ]; then
     warn "当前以 root 安装；生产服务器建议使用虚拟环境"
 fi
 run_with_progress "Python 依赖安装" python3 -m pip "${PIP_ARGS[@]}"
-if ! command -v easel >/dev/null 2>&1; then
-    echo "easel 命令未找到；请检查 Python 环境和 PATH。" >&2
+if ! command -v lumi >/dev/null 2>&1; then
+    echo "lumi 命令未找到；请检查 Python 环境和 PATH。" >&2
     exit 1
 fi
-ok "[2/2] easel 命令可用"
+ok "[2/2] lumi 命令可用"
 
-# ---- 6. 构建 Web 前端（Node 已装 → easel web 直接出真 UI，无需手动构建） ----
+# ---- 6. 构建 Web 前端（Node 已装 → lumi web 直接出真 UI，无需手动构建） ----
 step "6/8" "构建 Web 工作台" "React production bundle"
 info "构建 Web 前端..."
 if [ -d "$PROJECT_ROOT/web/frontend" ]; then
@@ -342,13 +342,13 @@ else
 fi
 
 # ---- 8. 同步 skills + workspace ----
-info "同步 Easel skills..."
+info "同步 Lumi skills..."
 # 不要把 stderr 并进管道：sync.sh 解析不出 workspace 时那条警告只走 stderr，且不含 ✓/→，
 # 一并 grep 就被整条吃掉 —— 装完什么都没说，技能却同步到了 agent 不读的目录（issue #19
 # 的失败模式在这一层原样重建）。stdout 照旧过滤噪音，stderr 直通用户。
 bash "$PROJECT_ROOT/openclaw/sync.sh" | grep -E '✓|→'
 
-# ---- 9. 认证信息写入 Easel 专属 OpenClaw config ----
+# ---- 9. 认证信息写入 Lumi 专属 OpenClaw config ----
 info "同步认证到 OpenClaw profile..."
 source "$PROJECT_ROOT/.env" 2>/dev/null || true
 
@@ -412,7 +412,7 @@ if [ -z "${CLAUDE_MODEL:-}" ] && [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -t 0 ]; th
     EXISTING_MODEL="$($OPENCLAW_BIN config get agents.defaults.model.primary 2>/dev/null || true)"
     if [ -n "$EXISTING_MODEL" ] && [ "$EXISTING_MODEL" != "null" ]; then
         echo "  检测到已有 OpenClaw 默认模型：$EXISTING_MODEL"
-        USE_EXISTING="$(ask '复用这个模型到 Easel？[Y/n]')"
+        USE_EXISTING="$(ask '复用这个模型到 Lumi？[Y/n]')"
         case "${USE_EXISTING:-Y}" in
             n|N) ;;
             *) printf '\nCLAUDE_MODEL=%s\n' "$EXISTING_MODEL" >> "$PROJECT_ROOT/.env"; CLAUDE_MODEL="$EXISTING_MODEL"; ok "已复用模型配置" ;;
@@ -437,7 +437,7 @@ usable_key() {
 MODEL_CONFIGURED=false
 if usable_key "${ANTHROPIC_API_KEY:-}"; then
     MODEL_CONFIGURED=true
-elif usable_key "${EASEL_LLM_API_KEY:-}" && [ -n "${EASEL_LLM_BASE_URL:-}" ]; then
+elif usable_key "${LUMI_LLM_API_KEY:-}" && [ -n "${LUMI_LLM_BASE_URL:-}" ]; then
     MODEL_CONFIGURED=true
 elif usable_key "${OPENAI_API_KEY:-}"; then
     MODEL_CONFIGURED=true
@@ -450,7 +450,7 @@ fi
 # 首次安装时提供模型向导；占位值不算已配置，非交互运行则明确提示后继续。
 if [ "$MODEL_CONFIGURED" = false ] && [ -t 0 ]; then
     echo ""
-    echo "  Easel 需要一个可用的 Agent 模型服务才能对话。"
+    echo "  Lumi 需要一个可用的 Agent 模型服务才能对话。"
     echo "    1) Anthropic API"
     echo "    2) OpenAI / OpenAI-compatible API"
     echo "    3) 其他 Anthropic-compatible API"
@@ -482,7 +482,7 @@ if [ "$MODEL_CONFIGURED" = false ] && [ -t 0 ]; then
             MODEL_URL="$(ask 'Base URL：')"
             MODEL_NAME="$(ask '模型名：')"
             if [ -n "$MODEL_KEY" ] && [ -n "$MODEL_URL" ] && [ -n "$MODEL_NAME" ]; then
-                printf '\nEASEL_LLM_API_KEY=%s\nEASEL_LLM_BASE_URL=%s\nCLAUDE_MODEL=%s\n' \
+                printf '\nLUMI_LLM_API_KEY=%s\nLUMI_LLM_BASE_URL=%s\nCLAUDE_MODEL=%s\n' \
                     "$MODEL_KEY" "$MODEL_URL" "$MODEL_NAME" >> "$PROJECT_ROOT/.env"
                 ok "兼容 API 的 Agent 配置已写入 .env"
             fi
@@ -504,18 +504,18 @@ ANTHROPIC_PROVIDER_SYNCED=false
 AUTH_CONFIGURED=true
 if usable_key "${ANTHROPIC_API_KEY:-}"; then
     STANDARD_LLM_CONFIGURED=true
-elif usable_key "${EASEL_LLM_API_KEY:-}" && [ -n "${EASEL_LLM_BASE_URL:-}" ]; then
+elif usable_key "${LUMI_LLM_API_KEY:-}" && [ -n "${LUMI_LLM_BASE_URL:-}" ]; then
     STANDARD_LLM_CONFIGURED=true
 elif usable_key "${OPENAI_API_KEY:-}"; then
     STANDARD_LLM_CONFIGURED=true
 fi
 
-# 「只配了 OpenAI」才走这支（Anthropic/EASEL_LLM 优先级更高）。判据必须是 usable_key
+# 「只配了 OpenAI」才走这支（Anthropic/LUMI_LLM 优先级更高）。判据必须是 usable_key
 # 而非 -z，否则 .env.example 留下的占位符会一直把这支挡掉。
-# EASEL_LLM 要连 BASE_URL 一起判：只填了 key 没填 URL 时它哪条分支都用不上，
+# LUMI_LLM 要连 BASE_URL 一起判：只填了 key 没填 URL 时它哪条分支都用不上，
 # 不能让这种半拉配置把可用的 OPENAI 也一并挡死、最后落到「认证未配置」。
 if usable_key "${OPENAI_API_KEY:-}" && ! usable_key "${ANTHROPIC_API_KEY:-}" \
-   && ! { usable_key "${EASEL_LLM_API_KEY:-}" && [ -n "${EASEL_LLM_BASE_URL:-}" ]; }; then
+   && ! { usable_key "${LUMI_LLM_API_KEY:-}" && [ -n "${LUMI_LLM_BASE_URL:-}" ]; }; then
     OPENAI_MODEL="${OPENAI_MODEL:-gpt-4o}"
     # 未声明 maxTokens 时 OpenClaw 会自行推导，部分 OpenAI 兼容网关据此拒绝请求
     # （issue #26 P0-2）。默认值对齐默认模型 gpt-4o 的真实上限（128K 上下文 /
@@ -610,10 +610,10 @@ elif [ "$STANDARD_LLM_CONFIGURED" = false ] && usable_key "${GEMINI_MAAS_API_KEY
     DEFAULT_PRIMARY_MODEL="$GEMINI_PROVIDER/$GEMINI_MODEL"
     CLAUDE_MODEL="$DEFAULT_PRIMARY_MODEL"
     ok "Gemini-compatible 服务已通过本地适配器同步"
-elif usable_key "${EASEL_LLM_API_KEY:-}" && [ -n "${EASEL_LLM_BASE_URL:-}" ]; then
+elif usable_key "${LUMI_LLM_API_KEY:-}" && [ -n "${LUMI_LLM_BASE_URL:-}" ]; then
     # 原子写入整块 provider（含 header 与 anthropic-version）；整块替换会顺带清掉旧的 CodeWiz 专用 header。
-    oc_write_anthropic "$EASEL_LLM_BASE_URL" "$EASEL_LLM_API_KEY" \
-        "${EASEL_LLM_API_KEY_HEADER:-api-key}" "${EASEL_LLM_ANTHROPIC_VERSION:-2023-06-01}"
+    oc_write_anthropic "$LUMI_LLM_BASE_URL" "$LUMI_LLM_API_KEY" \
+        "${LUMI_LLM_API_KEY_HEADER:-api-key}" "${LUMI_LLM_ANTHROPIC_VERSION:-2023-06-01}"
     ANTHROPIC_PROVIDER_SYNCED=true
     ok "自定义 Anthropic 兼容 MaaS 认证已同步"
 elif usable_key "${ANTHROPIC_AUTH_TOKEN:-}" && [ -n "${ANTHROPIC_BASE_URL:-}" ]; then
@@ -650,12 +650,12 @@ else
 fi
 # 整个 agent run 的总时长上限。制作层任务（OpenClaw 自执行短剧/长稿/多镜）很久 → 给足。
 $OC config set agents.defaults.timeoutSeconds 7200 2>&1 | sed '/^No change$/d'
-# Easel 使用 profiles/<当前画像>/memory.md；关闭 OpenClaw 全局记忆索引，避免旧索引跨画像召回。
-# Easel 使用 profiles/<当前画像>/memory.md；向量记忆必须使用单独的 embedding API。
+# Lumi 使用 profiles/<当前画像>/memory.md；关闭 OpenClaw 全局记忆索引，避免旧索引跨画像召回。
+# Lumi 使用 profiles/<当前画像>/memory.md；向量记忆必须使用单独的 embedding API。
 # 否则 OpenClaw 会默认请求 text-embedding-3-small，很多聊天 MaaS 并不提供该模型。
-EMBEDDING_API_KEY="${EASEL_EMBEDDING_API_KEY:-${EASEL_EMBEDDINGS_API_KEY:-${OPENAI_EMBEDDING_API_KEY:-${EMBEDDING_API_KEY:-${EMBEDDINGS_API_KEY:-}}}}}"
-EMBEDDING_BASE_URL="${EASEL_EMBEDDING_BASE_URL:-${EASEL_EMBEDDINGS_BASE_URL:-${OPENAI_EMBEDDING_BASE_URL:-${EMBEDDING_BASE_URL:-${EMBEDDINGS_BASE_URL:-}}}}}"
-EMBEDDING_MODEL="${EASEL_EMBEDDING_MODEL:-${EASEL_EMBEDDINGS_MODEL:-${OPENAI_EMBEDDING_MODEL:-${EMBEDDING_MODEL:-${EMBEDDINGS_MODEL:-}}}}}"
+EMBEDDING_API_KEY="${LUMI_EMBEDDING_API_KEY:-${LUMI_EMBEDDINGS_API_KEY:-${OPENAI_EMBEDDING_API_KEY:-${EMBEDDING_API_KEY:-${EMBEDDINGS_API_KEY:-}}}}}"
+EMBEDDING_BASE_URL="${LUMI_EMBEDDING_BASE_URL:-${LUMI_EMBEDDINGS_BASE_URL:-${OPENAI_EMBEDDING_BASE_URL:-${EMBEDDING_BASE_URL:-${EMBEDDINGS_BASE_URL:-}}}}}"
+EMBEDDING_MODEL="${LUMI_EMBEDDING_MODEL:-${LUMI_EMBEDDINGS_MODEL:-${OPENAI_EMBEDDING_MODEL:-${EMBEDDING_MODEL:-${EMBEDDINGS_MODEL:-}}}}}"
 # 记忆检索配置的 schema 位置随 OpenClaw 版本变化：2026.9.x 起挪到顶层 memory.search.*，
 # 之前（<=2026.6.x）在 agents.defaults.memorySearch.*。两者互斥（各自把对方的 key 判为 Unrecognized）。
 # 用「先试新 key、失败再退老 key」自适应：第一条写入既是真实配置也是版本探测（失败输出静默）。
@@ -684,7 +684,7 @@ else
         $OC config set agents.defaults.memorySearch.provider none 2>&1 | sed '/^No change$/d'
     fi
     if [ -n "$EMBEDDING_API_KEY$EMBEDDING_BASE_URL$EMBEDDING_MODEL" ]; then
-        warn "向量 API 配置不完整，已关闭向量检索；需要同时设置 EASEL_EMBEDDING_API_KEY、EASEL_EMBEDDING_BASE_URL、EASEL_EMBEDDING_MODEL"
+        warn "向量 API 配置不完整，已关闭向量检索；需要同时设置 LUMI_EMBEDDING_API_KEY、LUMI_EMBEDDING_BASE_URL、LUMI_EMBEDDING_MODEL"
     else
         info "未配置独立向量 API，使用关键词记忆检索（不会请求 text-embedding-3-small）"
     fi
@@ -719,7 +719,7 @@ ok "OpenClaw 配置校验通过"
 
 # ---- 11. 启动 gateway ----
 step "8/8" "启动并验证" "配置校验 · Chromium · Gateway health"
-info "启动 Easel gateway..."
+info "启动 Lumi gateway..."
 bash "$PROJECT_ROOT/scripts/gateway.sh" start
 
 # Playwright is a runtime dependency for browser login/publishing.
@@ -739,16 +739,16 @@ else
 fi
 
 echo -e "\n${GREEN}╭────────────────────────────────────────────────────╮${NC}"
-echo -e "${GREEN}│${NC}  ${GREEN}✓ Easel 安装完成${NC}                              ${GREEN}│${NC}"
+echo -e "${GREEN}│${NC}  ${GREEN}✓ Lumi 安装完成${NC}                              ${GREEN}│${NC}"
 echo -e "${GREEN}╰────────────────────────────────────────────────────╯${NC}"
 echo -e "\n  ${CYAN}开始使用：${NC}"
-if [ -x "$PROJECT_ROOT/.venv/bin/easel" ]; then
-    echo -e "    ${CYAN}source .venv/bin/activate${NC}    # 先激活虚拟环境，easel 命令才可用"
-    echo -e "    ${DIM}# 新开终端都要先激活；或不激活直接用 .venv/bin/easel <命令>${NC}"
+if [ -x "$PROJECT_ROOT/.venv/bin/lumi" ]; then
+    echo -e "    ${CYAN}source .venv/bin/activate${NC}    # 先激活虚拟环境，lumi 命令才可用"
+    echo -e "    ${DIM}# 新开终端都要先激活；或不激活直接用 .venv/bin/lumi <命令>${NC}"
 fi
-echo "    easel web                    # 启动 Web 工作台"
-echo "    easel chat                   # 终端对话"
-echo "    easel doctor                 # 检查环境"
-echo "    easel ping                   # Gateway 连通性"
-echo -e "\n  ${DIM}Easel profile：~/.openclaw-${PROFILE}/${NC}"
+echo "    lumi web                    # 启动 Web 工作台"
+echo "    lumi chat                   # 终端对话"
+echo "    lumi doctor                 # 检查环境"
+echo "    lumi ping                   # Gateway 连通性"
+echo -e "\n  ${DIM}Lumi profile：~/.openclaw-${PROFILE}/${NC}"
 echo -e "  ${DIM}项目目录：$PROJECT_ROOT${NC}\n"

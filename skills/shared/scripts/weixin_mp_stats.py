@@ -55,7 +55,7 @@ def _die(msg, code=1):
 
 
 def _profile_dir(base):
-    root = Path(base).expanduser() if base else Path.home() / ".easel-browser-profiles"
+    root = Path(base).expanduser() if base else Path.home() / ".lumi-browser-profiles"
     return root / PROFILE_NAME
 
 
@@ -97,7 +97,7 @@ def resolve_content_image(src, html_path):
 
 
 def _lock_profile(prof):
-    lock_path = Path(prof) / ".easel.lock"
+    lock_path = Path(prof) / ".lumi.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     fh = open(lock_path, "a+b")
     try:

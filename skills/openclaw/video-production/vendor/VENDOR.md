@@ -1,6 +1,6 @@
 # vendor/ 来源与同步策略
 
-`video-production` 技能的产线本体不是 Easel 自研，而是**整包内置**（vendored）了外部仓的一份快照。
+`video-production` 技能的产线本体不是 Lumi 自研，而是**整包内置**（vendored）了外部仓的一份快照。
 本文记录它从哪来、内置的是哪一版、我们在上面改了什么、以及怎么跟上游同步。
 
 ## 来源
@@ -24,7 +24,7 @@
 
 早期做法是运行时去找外部仓（`--sdk` / `VIDEO_PIPELINE_SDK` 指路）。三个问题：
 
-1. **不自包含** —— 用户装完 Easel 还要单独克隆一个仓，`doctor` 找不到就直接报错。
+1. **不自包含** —— 用户装完 Lumi 还要单独克隆一个仓，`doctor` 找不到就直接报错。
 2. **不可复现** —— 上游随时会动，技能文档描述的工序和用户机器上那份可能对不上。
 3. **改不动** —— 我们需要在产线里加三级转录降级（见下），外部仓里改了也留不住。
 
@@ -58,4 +58,4 @@
 ## 致谢
 
 感谢 [@mengyuyuan](https://github.com/mengyuyuan) 开源这套产线并允许内置分发。
-Easel 的完整来源清单见 [docs/ACKNOWLEDGMENTS.md](../../../../docs/ACKNOWLEDGMENTS.md)。
+Lumi 的完整来源清单见 [docs/ACKNOWLEDGMENTS.md](../../../../docs/ACKNOWLEDGMENTS.md)。

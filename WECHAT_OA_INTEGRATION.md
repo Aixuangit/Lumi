@@ -1,28 +1,28 @@
 # 微信公众号（WeChat OA）接入 —— 架构与使用说明
 
-> 本文件说明把「微信公众号」作为一个发布/数据平台接进 Easel 的**账号页 / 发布中心 / 数据中心**的实现。
+> 本文件说明把「微信公众号」作为一个发布/数据平台接进 Lumi 的**账号页 / 发布中心 / 数据中心**的实现。
 > 默认走「公众号后台扫码会话」，**免 AppID/AppSecret、免 IP 白名单**；官方开发者 API 作为可选回退。
 
 ---
 
 ## 0. 一句话总览
 
-公众号能力已端到端接进 Easel，**默认走「公众号后台扫码会话」**（管理员级会话，Playwright 驱动 `mp.weixin.qq.com`）：
+公众号能力已端到端接进 Lumi，**默认走「公众号后台扫码会话」**（管理员级会话，Playwright 驱动 `mp.weixin.qq.com`）：
 
 - **免 AppID/AppSecret、免 IP 白名单**，未认证号也能用；
 - 官方开发者 API（AppID/AppSecret + 出口 IP 白名单）保留为 `--official-api` 回退，前端 UI 默认隐藏。
 
-平台标识 `wechat-oa`，web 默认 `:7860`，OpenClaw gateway 端口由 OpenClaw 自行分配（`easel` profile → `37289`，非 `18789`），Easel 自动解析。
+平台标识 `wechat-oa`，web 默认 `:7860`，OpenClaw gateway 端口由 OpenClaw 自行分配（`lumi` profile → `49236`，非 `18789`），Lumi 自动解析。
 
 ---
 
 ## 1. 核心引擎：`skills/shared/scripts/weixin_mp_stats.py`
 
 用**扫码会话**操作 mp 后台。四个子命令，默认直连（`mp.weixin.qq.com` 为国内站）；受限网络可用
-`--proxy`（或环境变量 `EASEL_PROXY` / `https_proxy`）指定正向代理：
+`--proxy`（或环境变量 `LUMI_PROXY` / `https_proxy`）指定正向代理：
 
 - **`login`**：Playwright 打开 `mp.weixin.qq.com` 出二维码 → 管理员微信扫码 → 会话持久化到浏览器
-  profile `~/.easel-browser-profiles/WeixinMpProfile`。
+  profile `~/.lumi-browser-profiles/WeixinMpProfile`。
   - 关键实现点：`goto(wait_until="commit")`（等 `domcontentloaded` 可能超时）；二维码要等
     `img[src*='qrcode']` 真正渲染（`naturalWidth>10`）再截图，否则截出白图。
 - **`stats`**：拦截页面自然发出的数据 XHR（不自己拼易变参数）：`appmsgpublish`（发表记录：
@@ -58,7 +58,7 @@
 - **数据中心**：`api_analytics` 的 `wechat-oa` 分支 → `weixin_mp_stats.py stats`。`ANALYTICS_PLATFORMS` 含 `wechat-oa`。
 - **凭证端点**（AppID，UI 默认隐藏，保留兼容）：`GET/POST /api/accounts/wechat-oa/credentials`。
 
-代理：以上调用默认直连；若设了 `EASEL_PROXY` / `https_proxy` 则通过其转发（供受限网络使用）。
+代理：以上调用默认直连；若设了 `LUMI_PROXY` / `https_proxy` 则通过其转发（供受限网络使用）。
 
 ---
 
@@ -81,7 +81,7 @@
 
 | 用途 | 默认出口 |
 |---|---|
-| 公众号后台会话（登录/发布/取数） | **直连**（受限网络设 `EASEL_PROXY` / `https_proxy` 走正向代理） |
+| 公众号后台会话（登录/发布/取数） | **直连**（受限网络设 `LUMI_PROXY` / `https_proxy` 走正向代理） |
 | 官方 API 发布（`--official-api` 回退） | 直连；若公众号开了 IP 白名单，需保证出口 IP 固定并加白（可用 `scripts/wechat-egress.sh` 起固定出口代理，见脚本注释） |
 
 > 会话式发布**不依赖固定出口 IP**（无需白名单），是默认主路径。仅当改用官方 API 且公众号启用了
@@ -92,8 +92,8 @@
 ## 6. 启动 / 使用
 
 ```bash
-# web（受限网络时按需 export EASEL_PROXY / https_proxy）
-easel web --port 7860
+# web（受限网络时按需 export LUMI_PROXY / https_proxy）
+lumi web --port 7860
 
 # gateway
 bash scripts/gateway.sh restart

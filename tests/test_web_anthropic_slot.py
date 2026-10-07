@@ -40,7 +40,7 @@ def sandbox(tmp_path, monkeypatch):
     env_file.write_text(ORIGINAL_ENV, encoding="utf-8")
     monkeypatch.setattr(web, "ENV_FILE", env_file)
 
-    oc_dir = tmp_path / ".openclaw-easel"
+    oc_dir = tmp_path / ".openclaw-lumi"
     oc_dir.mkdir()
     oc = oc_dir / "openclaw.json"
     oc.write_text(json.dumps({
@@ -48,7 +48,7 @@ def sandbox(tmp_path, monkeypatch):
                                             "models": [{"id": "m"}]}}},
         "agents": {"defaults": {"model": {"primary": "openai/m"}}},
     }, ensure_ascii=False), encoding="utf-8")
-    # _sync_anthropic_provider / _sync_openclaw_chat 都按 ~/.openclaw-easel 定位
+    # _sync_anthropic_provider / _sync_openclaw_chat 都按 ~/.openclaw-lumi 定位
     monkeypatch.setattr(web.Path, "home", staticmethod(lambda: tmp_path))
 
     local = "http://127.0.0.1:7860"
@@ -130,6 +130,13 @@ def test_openai_slot_still_unchanged(sandbox):
 def _capture_probes(monkeypatch):
     """拦住真实网络请求，记录每次探测的 (url, headers)。"""
     seen: list[tuple[str, dict]] = []
+    # HTTP is mocked below; keep protocol checks independent of system DNS/proxies.
+    real_getaddrinfo = web.socket.getaddrinfo
+    def test_dns(host, *args, **kwargs):
+        if host in {"api.openai.com", "api.anthropic.com"}:
+            return [(web.socket.AF_INET, web.socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))]
+        return real_getaddrinfo(host, *args, **kwargs)
+    monkeypatch.setattr(web.socket, "getaddrinfo", test_dns)
 
     class _Resp:
         status = 200

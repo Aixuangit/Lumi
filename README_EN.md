@@ -1,309 +1,166 @@
-<p align="left">
-  <img src="assets/readme/logos/zhejiang_university_horizontal_readme.png#gh-light-mode-only" width="106" align="middle" alt="Zhejiang University">
-  <img src="assets/readme/logos/zhejiang_university_horizontal_dark.png#gh-dark-mode-only" width="106" align="middle" alt="Zhejiang University">
-  &nbsp;&nbsp;&nbsp;
-  <img src="assets/readme/logos/peking_university_horizontal_red.png#gh-light-mode-only" width="98" align="middle" alt="Peking University">
-  <img src="assets/readme/logos/peking_university_horizontal_dark.png#gh-dark-mode-only" width="98" align="middle" alt="Peking University">
-</p>
+<p align="center"><img src="web/static/lumi-panda.png" width="150" alt="Lumi panda"></p>
+<h1 align="center">Lumi</h1>
+<p align="center">A local workspace connecting web references, brand creation, and publication drafts.</p>
+<p align="center"><a href="README.md">简体中文 — detailed guide and 17 screenshots</a> · <strong>English</strong> · <a href="extensions/lumi-clipper/README.md">Browser extension</a></p>
 
-<p align="center">
-  <img src="assets/readme/brand.png#gh-light-mode-only" width="640" alt="Easel">
-  <img src="assets/readme/brand-dark.png#gh-dark-mode-only" width="640" alt="Easel">
-  <br>
-  <img src="assets/readme/logos/real_lab_horizontal_readme.png" width="74" alt="REAL Lab">&thinsp;&thinsp;<img src="assets/readme/logos/opendcai_lab_horizontal_readme.png#gh-light-mode-only" width="83" alt="OpenDCAI Lab"><img src="assets/readme/logos/opendcai_lab_horizontal_readme_dark.png#gh-dark-mode-only" width="83" alt="OpenDCAI Lab">
-</p>
+> **Lumi is a fork and modified derivative of [ZJU-REAL/Easel](https://github.com/ZJU-REAL/Easel).** It retains the upstream architecture, skills, and Git history, and adds a local browser clipper, reference library, brand workspaces, and creation-to-publication workflows. It is maintained independently and is not an official Easel release or endorsed by the upstream authors or their institutions.
+>
+> Comparisons refer to the inherited commit `40f08d9`, not every future upstream version. The original social-media Agent and its content workflows originate in Easel. Original and third-party copyrights are retained; see [LICENSE](LICENSE), [NOTICE](NOTICE), and [acknowledgments](docs/ACKNOWLEDGMENTS.md).
 
-<p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong>
-</p>
+![Lumi workspace with demonstration data](assets/readme/screenshots/01-workspace-light.png)
 
-<p align="center">
-  Your personal, continuously evolving social media content assistant.<br>
-  Start with an idea, then discover, plan, create, publish, and learn.
-</p>
+## What changed from Easel?
 
-<p align="center">
-  <a href="https://zju-real.github.io/Easel/"><img src="https://img.shields.io/badge/Easel-Project_Page-F05A3C?style=flat-square&logo=googlechrome&logoColor=white" alt="Easel Project Page"></a>
-  <img src="https://img.shields.io/badge/OpenClaw-powered-111827?style=flat-square" alt="Powered by OpenClaw">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
-  <a href="docs/skill-function-mapping.md"><img src="https://img.shields.io/badge/Skills-113-0F9D8A?style=flat-square" alt="113 Skills"></a>
-  <a href="https://github.com/ZJU-REAL/Easel/stargazers"><img src="https://img.shields.io/github/stars/ZJU-REAL/Easel?style=flat-square&color=F6C344" alt="GitHub Stars"></a>
-  <a href="https://github.com/ZJU-REAL/Easel/releases/latest"><img src="https://img.shields.io/github/v/release/ZJU-REAL/Easel?style=flat-square&color=0F9D8A&label=release" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2EA44F?style=flat-square" alt="License: Apache 2.0"></a>
-  <a href="assets/readme/wechat-group.png"><img src="https://img.shields.io/badge/WeChat-Join_Group-07C160?style=flat-square&logo=wechat&logoColor=white" alt="WeChat Group"></a>
-</p>
+Easel supplies the OpenClaw Agent, account personas, trend discovery, planning, text/image/audio/video skills, content calendars, platform publishing, and analytics. Lumi builds on that foundation:
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/195527?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-195527" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/195527/daily?language=Python" alt="ZJU-REAL%2FEasel | Trendshift" width="250" height="55"/></a>
-</p>
+| Area | Lumi additions and changes |
+| --- | --- |
+| Browser clipping | Bundled Manifest V3 extension for pages, selected text, images, links, and supported social-media content; preview and edit before saving |
+| Reference library | Persistent source URLs, authors, full text, notes, groups, tags, local media, download jobs, retries, and trash |
+| Reference context | Chat cards and historical snapshots; changing a source does not rewrite an already-sent reference |
+| Brand facts | Positioning, audience, voice, visual guidelines, products, prices, allowed claims, account links, and versioned brand assets |
+| Multiple brands | Separate chats, outputs, schedules, ideas, and publication drafts; switching, archival, migration, and task ownership |
+| Brand creation | Import complete brand/reference context and downloaded media into a new ordinary chat |
+| Reference-note recreation | Added `xhs-note-recreate`: inspect references, retain composition/order, regenerate whole images; replace products only when explicitly selected |
+| Draft import | Choose articles and corresponding media from the content library, extract publication sections, retain full copy and image order |
+| Mobile handoff | Local-network Xiaohongshu QR preview followed by explicit review and confirmation in the phone app |
+| Media and UI | Enlarged media viewer, zoom, image navigation, video playback, Lumi CLI/profile naming, panda styling, and day/night views |
 
-![Easel product poster](assets/readme/poster.png)
+The current skill validator identifies **115 skills**. This does not imply all providers or platform actions have been validated on every machine.
 
-## 🎨 What Is Easel?
+## Screenshots and workflow
 
-Easel is an open-source content workspace for social media creators. It connects an OpenClaw Agent, account profiles, content Skills, and real media tools, enabling the Agent to produce and archive content instead of merely explaining what to do, with direct or on-demand publishing when needed.
+All README screenshots show the current application with isolated databases, fictional brands, a synthetic webpage, and demonstration graphics. They contain no real user accounts, conversations, or pairing secrets. Demo images do not establish successful model generation or real-platform capture. The QR shown belongs to a terminated temporary service.
 
-Think of Easel as a content partner that remembers your positioning, audience, voice, platform constraints, preferences, and past performance. It stays with you from trend discovery through publishing, then carries what it learns into the next creation cycle.
+### Browser extension and references
 
-Easel promotional demo:
+The full extension source lives in [`extensions/lumi-clipper`](extensions/lumi-clipper), alongside the application. Click the toolbar action or use a context menu, review the extracted text/media, add tags and notes, and explicitly save. Duplicate sources offer update or separate-copy choices. Text saving and media downloading have separate statuses.
 
-https://github.com/user-attachments/assets/4dd060dc-53dd-4bb2-99a3-e65ab6f65166
+![Extension capture preview](assets/readme/screenshots/17-extension-capture.png)
 
-Easel follows five connected workflows: **Discover** relevant trends and opportunities, **Plan** topics, hooks, scripts, and schedules, **Produce** text, audio, and video, **Publish** checked and platform-ready content directly to the appropriate platforms, and **Attribute** performance insights back to the account profile.
+The reference library preserves provenance and local files, supports search, editing, uploads, download retries, and trash/restore. Video references currently contribute title, text, notes, and source; they do not automatically transcribe or analyze frames.
 
-#### 📌 Usage Notes and Research Vision
+![Reference library](assets/readme/screenshots/04-reference-library.png)
+![Full reference details and local image](assets/readme/screenshots/05-reference-detail.png)
+![Night mode](assets/readme/screenshots/15-reference-library-dark.png)
 
-> - **Use the Web workspace for the complete experience:** it includes conversations, assets, accounts, profiles, a content library, and publishing management beyond the CLI entry points, and it is our recommended way to use Easel; for terminal-only display quirks, see [Known Issues](docs/known-issues_EN.md).
-> - **Be cautious with automated Xiaohongshu publishing:** automation may trigger verification, reach restrictions, or account risk. Use preview and preflight checks, and prefer human-confirmed publishing.
-> - **Research applied to real life:** Easel brings our research into real social media workflows. We will continue exploring social intelligence for AI in social media, including a deeper understanding of creators, audiences, and authentic interaction.
+### Brand workspaces and context import
 
-## ✨ Why Easel?
+Store real brand/product facts and assets, then select references in Brand Creation and import them into a new chat. Optional product, account, and goal fields provide additional context. Importing saves independent copies of available media and does not call a model or publish. Continue with your own request in the regular chat.
 
-- **One Agent across the entire workflow:** discover trends, evaluate topics, plan calendars, generate copy and visuals, produce video, publish, and analyze results in one continuous flow.
-- **Profile-driven creation:** each account has its own positioning, style, audience, platforms, preferences, boundaries, and long-term memory.
-- **Executable Skills:** image, card, voice-over, subtitle, editing, short-drama, and publishing Skills include runnable tools and save deliverables to `outputs/`.
-- **One source, many platforms:** adapt a single idea into Xiaohongshu cards, short video, a Zhihu article, or a short post while respecting platform conventions.
-- **Project-based outputs:** source material, intermediate files, metadata, and final deliverables stay together for revision, retrying, and publishing.
-- **A publishing and learning loop:** Easel supports login, adaptation, and publishing workflows for Xiaohongshu, Douyin, Kuaishou, Zhihu, Bilibili, WeChat Channels, and WeChat Official Accounts, with performance data feeding back into account profiles.
+![Brand facts](assets/readme/screenshots/02-brand-facts.png)
+![Brand creation and selected reference](assets/readme/screenshots/09-brand-creation.png)
+![Imported context in a new chat](assets/readme/screenshots/10-brand-chat-import.png)
 
-## 🧭 Five-Layer Content Workflow
+Chats, outputs, schedules, ideas, and publication drafts belong to individual brands. References, persona definitions, model settings, and platform login sessions remain shared. Switching a brand does not switch the actual platform account. Archived brands are read-only; running tasks block archival. New conversations retain a versioned brand-fact snapshot.
 
-1. **Discover:** aggregate trending topics, industry news, competitors, and user conversations to identify relevant opportunities.
-2. **Plan:** turn opportunities into topics, titles, scripts, content series, and calendar entries.
-3. **Produce:** create copy, cards, posters, infographics, audio, video, short dramas, and paper explainers.
-4. **Publish:** adapt titles, copy, aspect ratios, and media for each platform, run preflight checks, and publish through logged-in accounts.
-5. **Attribute:** collect views, engagement, comments, and content performance, then preserve useful patterns in the account profile.
+Legacy migration currently creates or locates the compatibility default brand named “阿韦家”; you can edit its name. This is a local, single-user organizational feature, not team access control. See [workspace details](docs/brand-workspaces.md) and [brand creation](docs/brand-studio.md).
 
-## 🧰 Implemented Capabilities
+### Publication drafts and mobile QR
 
-| Layer | Capabilities |
-|---|---|
-| **Discover** | Cross-platform trends, vertical research, content-gap analysis, event calendars, algorithm updates, competitor research, industry news, platform differences, RSS aggregation, and UGC discovery |
-| **Plan** | Positioning, audience profiles, persona and voice, account diagnosis, content matrices, topic scoring, trend adaptation, series planning, hooks, outlines, storyboards, calendars, repurposing, livestreams, campaigns, and collaborations |
-| **Text & Visual** | Social copy, video scripts, Xiaohongshu notes, long-form articles, novels, natural rewriting, style transfer, paper explainers, quote cards, knowledge cards, posters, infographics, charts, mind maps, comparison cards, product images, memes, AI images, enhancement, background removal, and batch processing |
-| **Audio & Video** | Text-to-speech, multi-role dubbing, voice cloning, AI music, denoising, mixing, transcription, audio visualization, AI video, short drama, subtitles, translation, editing, clipping, highlights, format conversion, intros/outros, slideshows, beat sync, green screen, and video-to-article conversion |
-| **Publish & Attribute** | Quality gates, risk checks, search optimization, publishing checklists, platform adaptation, seven-platform publishing workflows, calendar logging, account analytics, comment insights, postmortems, ROI, and profile memory |
+Select a content-library article, check the extracted publication text and ordered media, and import the set into the publication editor. Long text is retained with a warning rather than silently shortened. Process assets and production advice are excluded where recognized. Replacing an existing draft requires confirmation; import does not publish.
 
-## 🖥️ Workspace Examples
+![Article and media import](assets/readme/screenshots/12-publish-import.png)
+![Publication preview](assets/readme/screenshots/13-publish-preview.png)
+![Mobile QR handoff, demonstration code expired](assets/readme/screenshots/14-mobile-qr.png)
 
-These are four representative examples, not the complete feature set. Explore the Skill library in the Web workspace or the [capability map](docs/skill-function-mapping.md) for more.
+QR handoff requires the computer and phone on the same network. The bridge uses port `9753`, holds a content snapshot for 30 minutes, and stops when Lumi exits. Supported content is 1–18 PNG/JPEG/WebP images or one MP4/H.264 video. App links and prefill vary across devices, browsers, and app versions; opening the app is not evidence of successful prefill or publication.
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><strong>🧬 Account Profiles</strong><br><sub>Build reusable account context from identity, social links, goals, preferences, and boundaries.</sub><br><br><img src="assets/readme/features/profile.png" width="100%" alt="Easel account profile"></td>
-    <td width="50%" valign="top"><strong>🔥 Trend Radar</strong><br><sub>Aggregate real-time trends across major platforms and identify topics relevant to the current account.</sub><br><br><img src="assets/readme/features/discover.png" width="100%" alt="Easel trend radar"></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><strong>📅 Content Calendar</strong><br><sub>Manage ideas, drafts, scheduled posts, published work, platform events, and daily plans.</sub><br><br><img src="assets/readme/features/calendar.png" width="100%" alt="Easel content calendar"></td>
-    <td width="50%" valign="top"><strong>📣 Publishing Center</strong><br><sub>Generate platform-specific versions from one master asset, preview them, run checks, and publish.</sub><br><br><img src="assets/readme/features/publish.png" width="100%" alt="Easel publishing center"></td>
-  </tr>
-</table>
+## Installation
 
-## 🖼️ Real Outputs
+Requirements: Python 3.10+, Git, `venv`, FFmpeg/ffprobe, and Playwright Chromium. The installer accepts Node 24.16+ (24.x), 26.1+ (26.x), or 27+; 25.x and 26.0 are excluded. A model provider and configured OpenClaw gateway are needed for AI creation.
 
-The following examples were produced by real Easel workflows. README media lives under `assets/readme/`; the project page uses lightweight six-second previews under `web/static/showcase/`.
-
-### 📚 Paper Explainers and Knowledge Cards
-
-<p align="center">
-  <img src="assets/readme/showcase/spatialevo-cards-strip.jpg" width="49%" alt="SpatialEvo explainer cards">
-  <img src="assets/readme/showcase/spatialladder-cards-strip.jpg" width="49%" alt="SpatialLadder explainer cards">
-</p>
-<p align="center">
-  <img src="assets/readme/showcase/culture-mt-cards-strip.jpg" width="49%" alt="CULTURE-MT research cards">
-  <img src="assets/readme/showcase/knowu-cards-strip.jpg" width="49%" alt="KnowU-Bench explainer cards">
-</p>
-
-### 📖 Novels and Stories
-
-<p align="center">
-  <img src="assets/readme/showcase/novel-xiuxian.png" width="24%" alt="Comedy cultivation story">
-  <img src="assets/readme/showcase/novel-horror.png" width="24%" alt="Horror short story">
-  <img src="assets/readme/showcase/novel-romance.png" width="24%" alt="Romantic comedy">
-  <img src="assets/readme/showcase/novel-seventh.png" width="24%" alt="Suspense story">
-</p>
-
-### 🌿 Lifestyle and Meme Content
-
-<p align="center">
-  <img src="assets/readme/showcase/life-color-cards-strip.jpg" width="49%" alt="Colorful lifestyle cards">
-  <img src="assets/readme/showcase/life-mountain-cards-strip.jpg" width="49%" alt="Nature cards">
-</p>
-<p align="center">
-  <img src="assets/readme/showcase/life-chengdu-cards-strip.jpg" width="49%" alt="Chengdu lifestyle cards">
-  <img src="assets/readme/showcase/jokes-cards-strip-wide.jpg" width="49%" alt="Meme cards">
-</p>
-
-### 🎬 Finished Videos
-
-For faster browsing, each cover opens a lightweight preview of up to one minute. Use the links beneath each row for the full videos.
-
-<p align="center">
-  <a href="assets/readme/videos/preview/spatialladder-explainer.mp4"><img src="assets/readme/videos/thumbnails/spatialladder-explainer.jpg" width="49%" alt="Play SpatialLadder preview"></a>
-  <a href="assets/readme/videos/preview/culture-mt-explainer.mp4"><img src="assets/readme/videos/thumbnails/culture-mt-explainer.jpg" width="49%" alt="Play CULTURE-MT preview"></a>
-</p>
-<p align="center"><sub>Full videos: <a href="assets/readme/videos/full/spatialladder-explainer.mp4">SpatialLadder</a> · <a href="assets/readme/videos/full/culture-mt-explainer.mp4">CULTURE-MT</a></sub></p>
-
-<p align="center">
-  <a href="assets/readme/videos/preview/ordinary-person.mp4"><img src="assets/readme/videos/thumbnails/ordinary-person.jpg" width="24%" alt="Play Ordinary Person preview"></a>
-  <a href="assets/readme/videos/preview/hanako-change.mp4"><img src="assets/readme/videos/thumbnails/hanako-change.jpg" width="24%" alt="Play Hanako preview"></a>
-  <a href="assets/readme/videos/preview/cyber-cultivation.mp4"><img src="assets/readme/videos/thumbnails/cyber-cultivation.jpg" width="24%" alt="Play cyber cultivation preview"></a>
-  <a href="assets/readme/videos/preview/cyber-turtle.mp4"><img src="assets/readme/videos/thumbnails/cyber-turtle.jpg" width="24%" alt="Play cyber turtle preview"></a>
-</p>
-<p align="center"><sub>Full videos: <a href="assets/readme/videos/full/ordinary-person.mp4">Ordinary Person</a> · <a href="assets/readme/videos/full/hanako-change.mp4">Hanako's Change</a> · <a href="assets/readme/videos/full/cyber-cultivation.mp4">Cyber Cultivation</a> · <a href="assets/readme/videos/full/cyber-turtle.mp4">Cyber Turtle Mukbang</a></sub></p>
-
-<p align="center">
-  <a href="assets/readme/videos/preview/jilong-news.mp4"><img src="assets/readme/videos/thumbnails/jilong-news.jpg" width="32%" alt="Play Jilong news preview"></a>
-  <a href="assets/readme/videos/preview/daomu-book.mp4"><img src="assets/readme/videos/thumbnails/daomu-book.jpg" width="32%" alt="Play Daomu Biji preview"></a>
-  <a href="assets/readme/videos/preview/zju-intro.mp4"><img src="assets/readme/videos/thumbnails/zju-intro.jpg" width="32%" alt="Play Zhejiang University preview"></a>
-</p>
-<p align="center"><sub>Full videos: <a href="assets/readme/videos/full/jilong-news.mp4">Jilong Landslide News</a> · <a href="assets/readme/videos/full/daomu-book.mp4">Daomu Biji Introduction</a> · <a href="assets/readme/videos/full/zju-intro.mp4">Zhejiang University</a></sub></p>
-
-## 🚀 Quick Start
-
-Requirements: Linux, macOS, or Windows 10/11, Python 3.10+, and Git. The installer checks Node.js 24.16+ (24.x), 26.1+ (26.x), or 27+ (25.x and 26.0 are unsupported), plus FFmpeg and Playwright/Chromium. It provides a platform-specific guide when Node.js is missing.
+macOS / Linux:
 
 ```bash
-git clone git@github.com:ZJU-REAL/Easel.git
-cd Easel
+git clone https://github.com/Aixuangit/Lumi.git
+cd Lumi
 bash setup.sh
-source .venv/bin/activate    # easel is installed in .venv; activate it first (Windows: .venv\Scripts\activate)
-easel web
-# Or: easel chat
+source .venv/bin/activate
+lumi doctor
+lumi ping
+lumi web
 ```
 
-> If you see `easel: command not found`, the virtual environment is not activated. You can also run it by full path without activating, e.g. `.venv/bin/easel doctor` (Windows: `.venv\Scripts\easel.exe doctor`).
+Windows PowerShell:
 
-`bash setup.sh` is a rerunnable guided installer. It detects and reuses an existing local OpenClaw
-installation without touching `~/.openclaw/`; Easel uses its isolated `~/.openclaw-easel/` profile.
-When an existing OpenClaw default model is found, the installer asks whether to reuse its model name.
-If no model is configured, it interactively asks for an Anthropic API key and model name. You may also
-copy `.env.example` and fill it in before running the installer.
-
-Open `http://localhost:7860` for the Web workspace. Run `easel doctor` to check the environment and `easel ping` to verify the gateway and Agent connection.
-
-The installer installs the Python dependencies required by the Web UI, media processing, and browser publishing:
-
-```bash
-pip install -e .
-python -m playwright install chromium
-# FFmpeg is also required on the system.
+```powershell
+git clone https://github.com/Aixuangit/Lumi.git
+cd Lumi
+Set-ExecutionPolicy -Scope Process Bypass
+.\setup.ps1
+.\.venv\Scripts\Activate.ps1
+lumi doctor
+lumi ping
+lumi web
 ```
 
-## ⚙️ Configuration
+Open **http://localhost:7860**. The installer creates the virtual environment, installs dependencies, builds the frontend, installs Chromium, configures a dedicated `lumi` OpenClaw profile, and guides model setup. Activate `.venv` in each new terminal or run the executable with its full path.
 
-The minimum configuration is a usable LLM in the project-root `.env` file:
+### Load and pair the extension
 
-```bash
-ANTHROPIC_API_KEY=your_api_key
+1. Start `lumi web`.
+2. Visit `chrome://extensions`, enable Developer mode, and choose Load unpacked.
+3. Select **`extensions/lumi-clipper`**, not the repository root.
+4. Copy the extension ID from its details or connection settings.
+5. In Lumi, open Reference Library → Extension Pairing and generate a credential for that ID.
+6. Enter `http://localhost:7860` and the credential in extension settings, then save/check the connection.
+7. Open a webpage and explicitly capture, review, and save it.
+
+The extension is distributed as source and is not currently listed in the Chrome Web Store. It only accepts loopback receiver addresses. It uses active-tab/scripting/storage/context-menu permissions plus localhost access; Xiaohongshu site permission is requested when needed. Credentials are revocable; the backend stores a SHA-256 digest. Never publish an active credential. Reload the unpacked extension after updating its files.
+
+## Model configuration
+
+Use the setup wizard or copy `.env.example` to `.env` and fill only the required services:
+
+```dotenv
+ANTHROPIC_API_KEY=REPLACE_ME
 CLAUDE_MODEL=anthropic/claude-sonnet-4-6
 ```
 
-`.env.example` also documents optional video, music, voice, and Anthropic-compatible provider settings. Configure only the capabilities you use. Missing media-provider credentials do not prevent chat, planning, or text creation.
+Or an OpenAI-compatible service:
 
-| Capability | Configuration | Additional dependency |
-|---|---|---|
-| AI video | `VIDEO_PROVIDER` plus the provider key, URL, and model | A supported video service |
-| AI music | `MUSIC_PROVIDER` plus provider settings | A supported music service |
-| Cloud voice | `VOICE_PROVIDER` plus provider settings | A supported voice service |
-| Local media processing | No model is required for supported local tools | FFmpeg |
-| Browser publishing | Log in from the Web workspace's Accounts page | Playwright Chromium and valid platform accounts |
+```dotenv
+OPENAI_API_KEY=REPLACE_ME
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=YOUR_MODEL_ID
+```
 
-Never commit `.env`, cookies, or platform login state. Real publishing can be affected by verification, permissions, platform risk controls, and UI changes; use previews and checks for the first attempt.
+Other Anthropic-compatible services use `LUMI_LLM_API_KEY`, `LUMI_LLM_BASE_URL`, and `CLAUDE_MODEL`. The wizard syncs settings into OpenClaw. Optional media providers are listed in `.env.example` and relevant skill documentation. Independent embeddings use `LUMI_EMBEDDING_API_KEY`, `LUMI_EMBEDDING_BASE_URL`, and `LUMI_EMBEDDING_MODEL`; otherwise keyword memory retrieval is used.
 
-## 🧩 Using Easel
+Browsing local references, maintaining brands, importing drafts, and opening mobile previews do not require a model key. AI generation uses your provider and its billing.
 
-| Command | Purpose |
-|---|---|
-| `easel web [--port 7860]` | Start the Web workspace |
-| `easel chat` | Start a multi-turn terminal conversation and select an account profile |
-| `easel skill <name> -i "..." [-p <profile>]` | Run a Skill directly; input may also be a file path |
-| `easel doctor` | Check Python, Node.js, OpenClaw, and essential configuration |
-| `easel ping` | Check the gateway and Agent connection |
-| `easel gateway start\|stop\|restart\|status\|logs` | Manage the OpenClaw gateway |
+## Storage and limitations
+
+- `data/references/`: SQLite, media, jobs, pairing digests, and snapshots.
+- `data/brands/`: brand facts/assets, imported chat media, and migration backups.
+- `outputs/`: project deliverables, manifests, schedules, ideas, and server-side conversation state.
+- Browser local storage: chat history, drafts, and preferences. Preserve it together with backend data for recovery.
+- `profiles/`, `.env`, and the OpenClaw profile directory contain private settings, memory, and login state; they are not part of public source distribution.
+
+Stop the application before backing up whole data directories. Environment variables `LUMI_REFERENCE_DIR` and `LUMI_BRAND_DIR` can select isolated storage.
+
+The current application targets local single-user use, not an authenticated multi-tenant SaaS. A reference operation accepts up to 10 records and 100,000 serialized text characters. Capture allows up to 50 selected images, 50MB per image and 500MB per video. Actual Xiaohongshu/Douyin video downloads are not fully validated end to end; network, login, CAPTCHA, and platform changes can affect them. A saved URL is not a successful media download. Platform publishing depends on current interfaces and valid accounts. See [extension details](extensions/lumi-clipper/README.md) and [known issues](docs/known-issues_EN.md).
+
+## Development and validation
 
 ```bash
-easel skill quality-gate -i "Review this social media post"
-easel skill social-content -i "Write a post introducing spatial intelligence"
-easel skill quality-gate -i "Review this draft" -p MyCreatorProfile
+npm ci --prefix web/frontend
+npm run build --prefix web/frontend
+LUMI_BRAND_DIR=/tmp/lumi-test-brands LUMI_REFERENCE_DIR=/tmp/lumi-test-refs python -m pytest -q
+node --test tests/test_brand_workspace_storage.js tests/test_brand_migration.js
+node tests/test_xhs_clipper.js
+python scripts/validate_skills.py
+python scripts/validate_skill_commands.py
+python tests/browser/brand_workspace_smoke.py
+python tests/browser/brand_studio_smoke.py
+python tests/browser/xhs_clipper_smoke.py
 ```
 
-## 🧬 Account Profiles
+Release preparation on 2026-10-07: **508 Python tests passed, 1 skipped**; frontend build, 8 Node storage tests, clipper parsing, 115 skill contracts, and 276 documented command schemas passed. Browser checks use isolated fixtures and do not perform real model generation or publication. See [browser test notes](tests/browser/README.md).
 
-Each profile is stored under `profiles/<name>/` and contains six dimensions: identity, style, audience, platforms, preferences and boundaries, and long-term memory.
+## Credits and license
 
-```bash
-cp -r profiles/_template "profiles/MyCreatorProfile"
-```
+Original project: **[ZJU-REAL/Easel](https://github.com/ZJU-REAL/Easel)**. Derivative: **[Aixuangit/Lumi](https://github.com/Aixuangit/Lumi)**. Upstream history and Apache-2.0 licensing are retained. Inherited showcase videos/cards belong to the upstream distribution and are not claimed as new Lumi creations. Extension structure observations are documented in [REFERENCE-NOTES](extensions/lumi-clipper/REFERENCE-NOTES.md); public Xiaohongshu state-format references are attributed in its README.
 
-Profiles can also be created and edited from the Web workspace.
-
-## 🏗️ Project Structure
-
-```text
-Easel/
-├── easel/                    Python CLI
-├── web/                      FastAPI backend and React workspace
-├── skills/openclaw/          Discover, plan, produce, publish, and attribution Skills
-├── skills/shared/            Shared scripts and references
-├── assets/                   Brand, README media, and imported assets
-├── profiles/                 Account profiles
-├── outputs/                  Content projects and final deliverables
-├── openclaw/                 Isolated profile, workspace, and sync scripts
-└── docs/                     Specifications, capability map, and architecture docs
-```
-
-Easel uses an isolated `easel` OpenClaw profile and does not overwrite an existing OpenClaw setup. The Web workspace defaults to port `7860`; the gateway port is chosen by OpenClaw (non-default profiles get a hashed port — `easel` → `37289`, not `18789`) and is resolved automatically by Easel.
-
-## 📑 Documentation
-
-- [Capability map](docs/skill-function-mapping.md)
-- [SKILL interface specification](docs/SKILL-SPEC.md)
-- [Prompt and architecture layers](docs/prompt-stack.md)
-- [Known issues](docs/known-issues_EN.md)
-- [Full acknowledgments](docs/ACKNOWLEDGMENTS.md)
-
-## 🗺️ Roadmap
-
-Ordered by priority — contributions welcome; feel free to claim or add items via Issues/PRs:
-
-- [ ] **1. Windows support** — Complete native Windows compatibility across installation, paths/encoding, and browser publishing.
-- [ ] **2. Simpler installation** — Lower the barrier to entry with fewer manual steps and a smoother one-click setup.
-- [ ] **3. Better in-app Agent UX** — Improve the Web workbench's chat interaction, loading logic, and streaming feedback.
-- [ ] **4. More Agent harnesses** — Support agent runtimes beyond OpenClaw, e.g. Claude Code, DeepSeek harness, Codex.
-
-## 🙏 Acknowledgments
-
-Easel's Skill system and workflows benefit from many excellent open-source projects, tools, and content methodologies. We thank their original authors and contributors. See the [full acknowledgments](docs/ACKNOWLEDGMENTS.md) for projects, usage, and license information.
-
-Contributions and discussion are welcome. If you have ideas, questions, or improvements, feel free to open an Issue or PR — or scan the QR code to join our WeChat group:
-
-<p align="center">
-  <img src="assets/readme/wechat-group.png" width="240" alt="Easel WeChat group QR code">
-</p>
-<p align="center"><sub>Easel WeChat group · the QR code is refreshed periodically; if it has expired, reach us via Issues</sub></p>
-
-### 🤝 Contributors
-
-<table>
-  <tr>
-    <td align="center" width="84"><a href="https://github.com/lidingm"><img src="https://github.com/lidingm.png?size=96" width="72" height="72" alt="lidingm"><br><strong>lidingm</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/qywMichelle"><img src="https://github.com/qywMichelle.png?size=96" width="72" height="72" alt="qywMichelle"><br><strong>qywMichelle</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/wulinjuan"><img src="https://github.com/wulinjuan.png?size=96" width="72" height="72" alt="wulinjuan"><br><strong>wulinjuan</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/arctanxarc"><img src="https://github.com/arctanxarc.png?size=96" width="72" height="72" alt="arctanxarc"><br><strong>arctanxarc</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/mengyuyuan"><img src="https://github.com/mengyuyuan.png?size=96" width="72" height="72" alt="mengyuyuan"><br><strong>mengyuyuan</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/Dear47"><img src="https://github.com/Dear47.png?size=96" width="72" height="72" alt="Dear47"><br><strong>Dear47</strong></a></td>
-  </tr>
-</table>
-
-## ⚖️ License
-
-[Apache 2.0](LICENSE)
-
-## 🌟 Star History
-
-<p align="center">
-  <a href="https://star-history.com/#ZJU-REAL/Easel&Date">
-    <img src="https://api.star-history.com/svg?repos=ZJU-REAL/Easel&type=Date" width="720" alt="Easel Star History Chart">
-  </a>
-</p>
+Please submit reproducible, sanitized issues and focused pull requests. Do not include API keys, cookies, pairing credentials, login profiles, or private conversations. See [CONTRIBUTING](CONTRIBUTING.md).

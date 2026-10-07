@@ -35,7 +35,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-_DEFAULT_PROXY = os.environ.get("EASEL_PROXY", "")  # lab 在 .env 设 EASEL_PROXY；不设则不走代理
+_DEFAULT_PROXY = os.environ.get("LUMI_PROXY", "")  # lab 在 .env 设 LUMI_PROXY；不设则不走代理
 CHANNELS = ("feishu", "dingtalk", "wecom", "telegram", "slack", "generic")
 
 
@@ -87,7 +87,7 @@ def _post_json(url: str, payload: dict, timeout: int = 20) -> tuple[int, str]:
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         url, data=data,
-        headers={"Content-Type": "application/json", "User-Agent": "Easel-notify/0.1"},
+        headers={"Content-Type": "application/json", "User-Agent": "Lumi-notify/0.1"},
         method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -166,9 +166,9 @@ def cmd_selftest(_a) -> int:
     try:
         _ensure_proxy()
         status, body = _post_json("https://httpbin.org/post",
-                                  build_payload("generic", "easel-selftest", None),
+                                  build_payload("generic", "lumi-selftest", None),
                                   timeout=12)
-        if status == 200 and "easel-selftest" in body:
+        if status == 200 and "lumi-selftest" in body:
             print("  ✅ httpbin 实测回显 OK", file=sys.stderr)
         else:
             print(f"  (httpbin 返回 {status}，跳过实测断言)", file=sys.stderr)

@@ -1,15 +1,21 @@
+import PageTitle from './PandaDecor';
+import PublishImportDialog from './PublishImportDialog';
+import MediaLightbox from './MediaLightbox';
 import { useState, useRef, useEffect } from 'react';
 import {
   createSchedule, executeSkill, runAgent, streamChat,
-  fetchAccounts, publishNow, publishStatus, submitPublishSms, fetchOutputs, mediaUrl,
+  accountWhoami, fetchAccounts, createXhsQr, publishNow, publishStatus, submitPublishSms, fetchOutputs, mediaUrl,
 } from '../lib/api';
-import type { AccountItem, OutputFile } from '../lib/api';
+import type { AccountItem, OutputFile, XhsQrTask, PublishImportResult } from '../lib/api';
 import { loadPublishDraft, savePublishDraft } from '../lib/store';
 import { renderMarkdown } from '../lib/sanitize';
 import { IconPublish, IconCopy, IconCheck, IconCalendar, IconSkills, IconEdit, IconStop, IconTrash } from './icons';
 
 interface PublishPageProps {
   persona: string;
+  brandId: string;
+  brandName: string;
+  readOnly?:boolean;
 }
 
 // 平台列表须与后端 LOGIN_RUNNERS 对齐（有登录/发布链路的才列）
@@ -41,8 +47,8 @@ function parseSections(text: string): Record<string, string> {
 
 type PubState = { status: 'publishing' | 'ok' | 'fail'; msg: string };
 
-export default function PublishPage({ persona }: PublishPageProps) {
-  const draft0 = loadPublishDraft();
+export default function PublishPage({ persona, brandId, brandName, readOnly=false }: PublishPageProps) {
+  const draft0 = loadPublishDraft(brandId);
   const [title, setTitle] = useState(draft0.title);
   const [body, setBody] = useState(draft0.body);
   const [platforms, setPlatforms] = useState<string[]>(draft0.platforms);
@@ -57,9 +63,21 @@ export default function PublishPage({ persona }: PublishPageProps) {
   const adaptCtl = useRef<AbortController | null>(null);
 
   // 发布相关
+  const [actualAccounts,setActualAccounts]=useState<Record<string,string>>({});
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [mediaFiles, setMediaFiles] = useState<OutputFile[]>([]);
-  const [selectedMedia, setSelectedMedia] = useState<string[]>([]);
+  const [selectedMedia, setSelectedMedia] = useState<string[]>(draft0.media || []);
+  const [source, setSource] = useState(draft0.source);
+  const [importOpen, setImportOpen] = useState(false);
+  const [mediaProject, setMediaProject] = useState(draft0.source?.projectPath || '');
+  const [projectNames, setProjectNames] = useState<Record<string,string>>({});
+  const [lightbox, setLightbox] = useState<{files:OutputFile[]; index:number; title:string} | null>(null);
+  const applyImport = (result: PublishImportResult) => {
+    adaptCtl.current?.abort();
+    setTitle(result.title); setBody(result.body); setTags(result.tags); setSelectedMedia(result.media);
+    setSource(result.source); setMediaProject(result.source.projectPath); setOverrides({});
+    setEditing(null); setCheckResult(''); setPub({}); setQrTask(null); setQrOpen(false); setImportOpen(false);
+  };
   const [showPicker, setShowPicker] = useState(false);
   const [pub, setPub] = useState<Record<string, PubState>>({});
   const [publishing, setPublishing] = useState(false);
@@ -68,24 +86,53 @@ export default function PublishPage({ persona }: PublishPageProps) {
   const [pubSmsCode, setPubSmsCode] = useState('');
   const [pubSmsBusy, setPubSmsBusy] = useState(false);
 
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrBusy, setQrBusy] = useState(false);
+  const [qrError, setQrError] = useState('');
+  const [qrTask, setQrTask] = useState<XhsQrTask | null>(null);
+  const [qrAddress, setQrAddress] = useState(0);
+  const [qrSnapshot, setQrSnapshot] = useState('');
+  const [qrNow, setQrNow] = useState(Date.now());
+  const qrPayload = { title, body: overrides.xiaohongshu ?? body, media: selectedMedia, tags };
+  const qrCurrent = JSON.stringify(qrPayload);
+  const qrStale = !!qrTask && qrSnapshot !== qrCurrent;
+  const qrExpired = !!qrTask && qrNow >= qrTask.expiresAt * 1000;
+  useEffect(() => {
+    if (!qrOpen) return;
+    const timer = window.setInterval(() => setQrNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [qrOpen]);
+  const generateQr = async () => {
+    setQrOpen(true); setQrBusy(true); setQrError(''); setQrTask(null);
+    const snapshot = JSON.stringify(qrPayload);
+    try {
+      const task = await createXhsQr(qrPayload);
+      setQrTask(task); setQrAddress(0); setQrSnapshot(snapshot); setQrNow(Date.now());
+    } catch (e) {
+      setQrError(e instanceof Error ? e.message : '生成失败，请重试');
+    } finally { setQrBusy(false); }
+  };
+
   // 草稿持久化：任何改动即写 localStorage，切页/刷新回来都在
   useEffect(() => {
-    savePublishDraft({ title, body, platforms, overrides, tags });
-  }, [title, body, platforms, overrides, tags]);
+    if(readOnly)return;
+    try {savePublishDraft({ title, body, platforms, overrides, tags, media: selectedMedia, source },brandId);} catch {setToast('草稿未保存：浏览器存储空间不足，请复制内容后重试');}
+  }, [title, body, platforms, overrides, tags, selectedMedia, source,readOnly,brandId]);
 
   useEffect(() => () => adaptCtl.current?.abort(), []);   // 离开页面中止流
 
   // 登录态 + 可选媒体列表
   useEffect(() => {
-    fetchAccounts().then(setAccounts).catch(() => { /* 忽略 */ });
+    fetchAccounts().then(list=>{setAccounts(list);for(const a of list.filter(a=>a.loggedIn)){void accountWhoami(a.platform).then(info=>setActualAccounts(prev=>({...prev,[a.platform]:info.loggedIn?info.name||'已登录（昵称不可用）':'登录已失效'}))).catch(()=>{});}}).catch(() => { /* 忽略 */ });
     fetchOutputs().then((roots) => {
+      setProjectNames(Object.fromEntries(roots.filter(r=>r.type==='dir').map(r=>[r.path,r.meta?.title || r.name])));
       const files: OutputFile[] = [];
       const walk = (n: OutputFile) => {
         if (n.type === 'file') { if (n.kind === 'image' || n.kind === 'video') files.push(n); return; }
         for (const c of n.children || []) walk(c);
       };
       roots.forEach(walk);
-      files.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+      files.sort((a, b) => a.path.localeCompare(b.path, undefined, {numeric:true}));
       setMediaFiles(files);
     }).catch(() => { /* 忽略 */ });
   }, []);
@@ -211,7 +258,7 @@ export default function PublishPage({ persona }: PublishPageProps) {
       }
       setPub((r) => ({ ...r, [t.key]: { status: 'publishing', msg: '发布中…可能需 1-2 分钟' } }));
       try {
-        const res = await publishNow(t.key, { title, body: effective(t.key), media: selectedMedia, tags });
+        const res = await publishNow(t.key, { title, body: effective(t.key), media: selectedMedia, tags },brandId);
         if (res.async) {
           // 抖音：异步发布，轮询状态；风控触发短信墙时弹输入框（条件触发，没触发就直接跑完）
           await pollAsyncPublish(t.key, t.label);
@@ -241,7 +288,7 @@ export default function PublishPage({ persona }: PublishPageProps) {
         resolve(); return;
       }
       let s;
-      try { s = await publishStatus(key); } catch { return; }  // 单次失败忽略
+      try { s = await publishStatus(key,brandId); } catch { return; }  // 单次失败忽略
       if (s.state === 'sms_required' || s.state === 'verifying') {
         setPubSms({ platform: key, name: label, state: s.state, message: s.message });
         setPub((r) => ({ ...r, [key]: { status: 'publishing', msg: s.message || '需短信验证' } }));
@@ -265,7 +312,7 @@ export default function PublishPage({ persona }: PublishPageProps) {
     if (code.length < 4) { showToast('验证码应为 4-6 位数字'); return; }
     setPubSmsBusy(true);
     try {
-      await submitPublishSms(pubSms.platform, code);
+      await submitPublishSms(pubSms.platform, code,brandId);
       setPubSmsCode('');
       setPubSms((p) => p && ({ ...p, state: 'verifying', message: '正在验证验证码…' }));
     } catch (e) {
@@ -290,14 +337,18 @@ export default function PublishPage({ persona }: PublishPageProps) {
     showToast('已存为草稿并加入今天的日历');
   };
 
-  const canPublish = platforms.some((k) => PUBLISHABLE.has(k));
+  const canPublish = !readOnly && platforms.some((k) => PUBLISHABLE.has(k));
 
   return (
     <div className="publish-page">
-      <div className="publish-editor">
-        <h1 className="page-title"><IconPublish size={21} /> 发布中心</h1>
+      <fieldset className="publish-editor" disabled={readOnly}>
+        <PageTitle><IconPublish size={21} /> 发布中心</PageTitle>
+        <p>当前品牌：{brandName} · 发布使用账号页的实际平台登录态</p>
+        <p>实际发布账号：{platforms.map(key=>`${PLATFORMS.find(p=>p.key===key)?.label || key}：${actualAccounts[key] || (loginOf(key)?'正在核验账号…':'未登录')}`).join('；')}</p>
         <p className="page-subtitle">一次编辑 → AI 一键改写成各平台版本 → 预检 → 附媒体 → 一键真发布。</p>
 
+        <button className="btn btn-sm" disabled={adapting || checking || publishing} onClick={() => setImportOpen(true)}>从内容库导入</button>
+        {source && <div className="import-source">来源：{source.projectTitle}<br />文案：{source.documentPath || '仅素材'}</div>}
         <label className="field-label">标题</label>
         <input className="field" value={title} placeholder="标题（部分平台需要）"
           onChange={(e) => setTitle(e.target.value)} />
@@ -326,29 +377,32 @@ export default function PublishPage({ persona }: PublishPageProps) {
           <button className="btn btn-sm" onClick={() => setShowPicker((v) => !v)}>
             <IconSkills size={13} /> {showPicker ? '收起' : '选择媒体'}
           </button>
-          {selectedMedia.map((path) => (
-            <div key={path} className="media-chip" onClick={() => toggleMedia(path)} title="点击移除">
-              {mediaFiles.find((f) => f.path === path)?.kind === 'image'
-                ? <img src={mediaUrl(path)} alt="" /> : <span className="media-vid">🎬</span>}
-              <span className="media-x">×</span>
-            </div>
-          ))}
+          {selectedMedia.map((path) => {
+            const file = mediaFiles.find(f=>f.path===path) || {name:path.split('/').pop() || path,path,type:'file' as const,kind:isVideoPath(path)?'video' as const:'image' as const};
+            return <div key={path} className="media-chip" title={path}>
+              <button aria-label={`预览 ${file.name}`} style={{border:0,background:'transparent',padding:0,cursor:'pointer'}} onClick={() => setLightbox({files:selectedMedia.map(p=>mediaFiles.find(f=>f.path===p) || {name:p.split('/').pop() || p,path:p,type:'file',kind:isVideoPath(p)?'video':'image'}),index:selectedMedia.indexOf(path),title:source?.projectTitle || path.split('/')[0]})}>
+                {file.kind==='image'?<img src={mediaUrl(path)} alt={file.name} />:<span>🎬</span>}
+              </button>
+              <button className="media-x" aria-label={`移除 ${file.name}`} onClick={() => toggleMedia(path)}>×</button>
+            </div>;
+          })}
         </div>
-        {showPicker && (
-          <div className="media-grid">
-            {mediaFiles.length === 0 && <div className="dash-empty">内容库暂无图片/视频</div>}
-            {mediaFiles.slice(0, 40).map((f) => (
-              <div key={f.path}
-                className={`media-cell ${selectedMedia.includes(f.path) ? 'sel' : ''}`}
-                onClick={() => toggleMedia(f.path)} title={f.path}>
-                {f.kind === 'image'
-                  ? <img src={mediaUrl(f.path)} alt={f.name} loading="lazy" />
-                  : <span className="media-vid">🎬<br />{f.name.slice(0, 12)}</span>}
-                {selectedMedia.includes(f.path) && <span className="media-check">✓</span>}
-              </div>
-            ))}
+        {showPicker && <>
+          <label className="field-label">按文章查看素材</label>
+          <select className="field" aria-label="媒体文章筛选" value={mediaProject} onChange={e=>setMediaProject(e.target.value)}>
+            <option value="">全部文章</option>
+            {Object.entries(projectNames).map(([path,name])=><option key={path} value={path}>{name}</option>)}
+          </select>
+          <div className="import-media-grid">
+            {mediaFiles.filter(f=>!mediaProject || f.path.startsWith(mediaProject+'/')).map((f,i,files)=><div key={f.path} className={`import-media-tile ${selectedMedia.includes(f.path)?'selected':''}`} title={f.path}>
+              {f.kind==='image'?<img src={mediaUrl(f.path)} alt={f.name} loading="lazy" />:<video src={mediaUrl(f.path)} muted preload="metadata" />}
+              <label><input type="checkbox" checked={selectedMedia.includes(f.path)} onChange={()=>toggleMedia(f.path)} />{f.name}</label>
+              <small>{projectNames[f.path.split('/')[0]] || f.path.split('/')[0]}</small>
+              <button className="btn btn-sm" onClick={()=>setLightbox({files,index:i,title:projectNames[f.path.split('/')[0]] || f.path.split('/')[0]})}>{f.kind==='video'?'播放预览':'放大预览'}</button>
+            </div>)}
+            {!mediaFiles.some(f=>!mediaProject || f.path.startsWith(mediaProject+'/')) && <p>该文章暂无图片或视频。</p>}
           </div>
-        )}
+        </>}
 
         <div className="publish-actions">
           {adapting ? (
@@ -370,7 +424,7 @@ export default function PublishPage({ persona }: PublishPageProps) {
             <IconPublish size={14} /> {publishing ? '发布中…' : '一键发布'}
           </button>
           <button className="btn btn-sm btn-ghost" disabled={empty || adapting}
-            onClick={() => { setTitle(''); setBody(''); setTags(''); setOverrides({}); setCheckResult(''); setPub({}); showToast('已清空'); }}>
+            onClick={() => { setTitle(''); setBody(''); setTags(''); setOverrides({}); setSelectedMedia([]); setSource(undefined); setMediaProject(''); setQrTask(null); setCheckResult(''); setPub({}); showToast('已清空'); }}>
             <IconTrash size={13} /> 清空
           </button>
         </div>
@@ -382,14 +436,15 @@ export default function PublishPage({ persona }: PublishPageProps) {
             <div className="skill-body-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(checkResult) }} />
           </div>
         )}
-      </div>
+      </fieldset>
 
       <div className="publish-previews">
         {platforms.length === 0 && <div className="dash-empty">选择至少一个平台查看预览</div>}
         {PLATFORMS.filter((p) => platforms.includes(p.key)).map((p) => {
           const text = effective(p.key);
-          const over = text.length > p.bodyLimit;
-          const titleOver = p.titleLimit != null && title.length > p.titleLimit;
+          const textCount = Array.from(text).length;
+          const over = textCount > p.bodyLimit;
+          const titleOver = p.titleLimit != null && Array.from(title).length > p.titleLimit;
           const isEdit = editing === p.key;
           const ps = pub[p.key];
           const publishable = PUBLISHABLE.has(p.key);
@@ -404,7 +459,7 @@ export default function PublishPage({ persona }: PublishPageProps) {
                     ? <span className="pv-badge pv-badge-ok">已登录</span>
                     : <span className="pv-badge">未登录</span>)}
                 </span>
-                <span className={`pv-count ${over ? 'over' : ''}`}>{text.length}/{p.bodyLimit}</span>
+                <span className={`pv-count ${over ? 'over' : ''}`}>{textCount}/{p.bodyLimit}</span>
               </div>
               <div className="pv-body">
                 {p.titleLimit != null && (
@@ -424,7 +479,10 @@ export default function PublishPage({ persona }: PublishPageProps) {
               <div className="pv-foot">
                 <span className="pv-hint">{p.hint}{over ? ' · 已超字数' : ''}</span>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="pv-copy" onClick={() => setEditing(isEdit ? null : p.key)}>
+                  {p.key === 'xiaohongshu' && (
+                    <button className="pv-copy" disabled={qrBusy||readOnly} onClick={() => void generateQr()}>手机扫码发布</button>
+                  )}
+                  <button className="pv-copy" disabled={readOnly} onClick={() => setEditing(isEdit ? null : p.key)}>
                     <IconEdit size={13} />{isEdit ? '完成' : '编辑'}
                   </button>
                   <button className="pv-copy" onClick={() => copyFor(p.key)}>
@@ -436,6 +494,39 @@ export default function PublishPage({ persona }: PublishPageProps) {
           );
         })}
       </div>
+
+      {importOpen && <PublishImportDialog initialProject={source?.projectPath}
+        hasDraft={!!(title || body || tags || selectedMedia.length || Object.keys(overrides).length)}
+        onClose={()=>setImportOpen(false)} onImport={applyImport} />}
+      {lightbox && <MediaLightbox files={lightbox.files} initialIndex={lightbox.index} projectTitle={lightbox.title} onClose={()=>setLightbox(null)} />}
+
+      {qrOpen && (
+        <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) setQrOpen(false); }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="小红书手机扫码发布" style={{ maxWidth: 440 }}>
+            <h3>小红书 · 手机扫码发布</h3>
+            <p>手机和电脑需在同一 Wi-Fi，电脑需保持运行。扫码后在手机预览页点「打开小红书」。无需在 lumi 登录小红书。</p>
+            {qrBusy && <p>正在生成内容快照和二维码…</p>}
+            {qrError && <p role="alert" style={{ color: 'var(--red)' }}>{qrError}</p>}
+            {qrTask && <>
+              {qrTask.options.length > 1 && <label>电脑网络地址
+                <select className="field" value={qrAddress} onChange={(e) => setQrAddress(Number(e.target.value))}>
+                  {qrTask.options.map((o, i) => <option key={o.address} value={i}>{o.address}</option>)}
+                </select>
+              </label>}
+              {qrStale || qrExpired ? <p role="alert" style={{ color: 'var(--red)' }}>{qrStale ? '文案或素材已修改，请重新生成二维码。' : '二维码已过期，请重新生成。'}</p> : <>
+                <img src={qrTask.options[qrAddress].qr} alt="小红书发布预览二维码" style={{ display: 'block', width: 250, maxWidth: '100%', margin: '12px auto', background: 'white' }} />
+                <p>有效至 {new Date(qrTask.expiresAt * 1000).toLocaleTimeString('zh-CN')}（30 分钟）</p>
+                <a href={qrTask.options[qrAddress].url} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{qrTask.options[qrAddress].url}</a>
+              </>}
+            </>}
+            <p>请在 App 内检查内容并确认发布。扫码和跳转不会标记为已发布。若无法访问，请检查网络地址、VPN 或防火墙；微信内请转到系统浏览器。</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="btn btn-sm" onClick={() => setQrOpen(false)}>关闭</button>
+              <button className="btn btn-sm btn-primary" disabled={qrBusy||readOnly} onClick={() => void generateQr()}>重新生成</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && <div className="toast ok"><span className="toast-icon">✓</span>{toast}</div>}
 

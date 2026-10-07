@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-_DEFAULT_PROXY = os.environ.get("EASEL_PROXY", "")  # lab 在 .env 设 EASEL_PROXY；不设则不走代理
+_DEFAULT_PROXY = os.environ.get("LUMI_PROXY", "")  # lab 在 .env 设 LUMI_PROXY；不设则不走代理
 _ATOM = "{http://www.w3.org/2005/Atom}"
 
 
@@ -113,7 +113,7 @@ def parse_feed(xml_text: str) -> tuple[str, list[dict]]:
 
 def _fetch(url: str, timeout: int = 20) -> str:
     _ensure_proxy()
-    req = urllib.request.Request(url, headers={"User-Agent": "Easel-rss/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Lumi-rss/0.1"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8", "replace")

@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Easel — 同步 SKILL + workspace 到 OpenClaw 的 easel 隔离 profile
+# Lumi — 同步 SKILL + workspace 到 OpenClaw 的 lumi 隔离 profile
 #
 # workspace 目标目录**不写死**：OpenClaw 的默认布局变过（2026.6.x 是
-#   ~/.openclaw/workspace-easel，2026.9.x 起是 ~/.openclaw-easel/workspace）。
+#   ~/.openclaw/workspace-lumi，2026.9.x 起是 ~/.openclaw-lumi/workspace）。
 # 写死哪一个，都会在另一个版本上同步到 agent 根本不读的地方 —— 而且这里照样打印
 # "synced"、doctor 也照样报绿，技能静默不生效（issue #19）。
-# 统一问 easel/openclaw_workspace.py（它直接问 openclaw 自己要运行时的 workspaceDir），
+# 统一问 lumi/openclaw_workspace.py（它直接问 openclaw 自己要运行时的 workspaceDir），
 # 写入端与读取端同源，布局再变也不用改这里。
-#   config → ~/.openclaw-easel/openclaw.json
+#   config → ~/.openclaw-lumi/openclaw.json
 #
 # 用法：bash openclaw/sync.sh
-# 可用 EASEL_OPENCLAW_WORKSPACE 覆盖（解析器同样认这个变量，优先级最高）。
+# 可用 LUMI_OPENCLAW_WORKSPACE 覆盖（解析器同样认这个变量，优先级最高）。
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-PROFILE="easel"
+PROFILE="lumi"
 # agent 实际读取的 workspace，skills/shared/outputs 必须落在这里。
 # 解析器拿不出来（没装 python / 没装 openclaw）才退回旧默认值，并明确提示，
 # 不能装作同步成功 —— 那正是 issue #19 最难查的地方。
@@ -26,19 +26,19 @@ for _py in "$PROJECT_ROOT/.venv/bin/python" python3 python; do
     command -v "$_py" >/dev/null 2>&1 || [ -x "$_py" ] || continue
     # 只认最后一行：解析器 import 链上任何一个模块打一句废话（deprecation / conda banner）
     # 都会混进 stdout，整段拿去当路径就会 mkdir 出一个鬼目录，然后照样报同步成功。
-    OPENCLAW_WORKSPACE_DST="$("$_py" "$PROJECT_ROOT/easel/openclaw_workspace.py" 2>/dev/null | tail -n 1 || true)"
+    OPENCLAW_WORKSPACE_DST="$("$_py" "$PROJECT_ROOT/lumi/openclaw_workspace.py" 2>/dev/null | tail -n 1 || true)"
     [ -n "$OPENCLAW_WORKSPACE_DST" ] && break
 done
 if [ -z "$OPENCLAW_WORKSPACE_DST" ]; then
-    OPENCLAW_WORKSPACE_DST="${EASEL_OPENCLAW_WORKSPACE:-$HOME/.openclaw/workspace-${PROFILE}}"
-    echo "[easel] 警告：无法向 openclaw 问出 workspace，回退到 $OPENCLAW_WORKSPACE_DST" >&2
-    echo "        若 agent 读不到技能，请用 EASEL_OPENCLAW_WORKSPACE 指定实际目录。" >&2
+    OPENCLAW_WORKSPACE_DST="${LUMI_OPENCLAW_WORKSPACE:-$HOME/.openclaw/workspace-${PROFILE}}"
+    echo "[lumi] 警告：无法向 openclaw 问出 workspace，回退到 $OPENCLAW_WORKSPACE_DST" >&2
+    echo "        若 agent 读不到技能，请用 LUMI_OPENCLAW_WORKSPACE 指定实际目录。" >&2
 fi
 OPENCLAW_SKILL_DST="$OPENCLAW_WORKSPACE_DST/skills"
 OPENCLAW_WORKSPACE_SRC="$SCRIPT_DIR/workspace"
 OPENCLAW_SKILL_SRC="$PROJECT_ROOT/skills/openclaw"
 
-echo "[easel] Syncing to OpenClaw profile: $PROFILE"
+echo "[lumi] Syncing to OpenClaw profile: $PROFILE"
 echo "  workspace → $OPENCLAW_WORKSPACE_DST"
 echo ""
 
@@ -110,7 +110,7 @@ cat >> "$OPENCLAW_WORKSPACE_DST/AGENTS.md" << AGENTROOTEOF
 
 ## 运行时项目根（由 openclaw/sync.sh 生成）
 
-Easel 项目根绝对路径：\`$PROJECT_ROOT\`
+Lumi 项目根绝对路径：\`$PROJECT_ROOT\`
 
 运行任何 \`skills/...\` 项目脚本前都必须先执行：
 
@@ -128,14 +128,14 @@ echo ""
 # 画像已改为「消息内联」注入（见 docs/prompt-stack.md），不再写全局 USER.md。
 # 清掉历史残留，避免旧画像污染 system prompt。
 rm -f "$OPENCLAW_WORKSPACE_DST/USER.md" 2>/dev/null && echo "Cleanup: ✓ 移除残留 USER.md" || true
-# Easel 的长期记忆按画像隔离；全局 MEMORY.md 必须保持为空，避免跨画像污染。
+# Lumi 的长期记忆按画像隔离；全局 MEMORY.md 必须保持为空，避免跨画像污染。
 : > "$OPENCLAW_WORKSPACE_DST/MEMORY.md"
 echo "Cleanup: ✓ 清空全局 MEMORY.md（画像记忆按会话读取）"
 echo ""
 
 # ---- Profile 目录 symlink ----
 # 注意：必须先删除旧 symlink 再创建，否则 ln -sf 会跟着旧 symlink 进入目标目录创建循环
-PROFILE_LINK="$OPENCLAW_WORKSPACE_DST/easel-profiles"
+PROFILE_LINK="$OPENCLAW_WORKSPACE_DST/lumi-profiles"
 rm -f "$PROFILE_LINK" 2>/dev/null
 ln -s "$PROJECT_ROOT/profiles" "$PROFILE_LINK"
 echo "Profiles: ✓ symlinked → $PROJECT_ROOT/profiles"
@@ -156,7 +156,7 @@ echo ""
 
 # ---- 记录项目根路径（供 workspace 内人工/工具读取；AGENTS.md 另有每轮注入副本） ----
 cat > "$OPENCLAW_WORKSPACE_DST/CONTEXT.md" << CTXEOF
-# Easel 项目路径
+# Lumi 项目路径
 
 项目根目录：$PROJECT_ROOT
 
@@ -174,4 +174,4 @@ CTXEOF
 echo "Project context: ✓ CONTEXT.md"
 echo ""
 
-echo "[easel] Sync done."
+echo "[lumi] Sync done."

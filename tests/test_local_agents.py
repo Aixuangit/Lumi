@@ -24,7 +24,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "web"))
 sys.path.insert(0, str(PROJECT_ROOT / "skills" / "shared" / "scripts"))
 
 import app as web  # noqa: E402
-from easel import local_agents as la  # noqa: E402
+from lumi import local_agents as la  # noqa: E402
 
 
 # ---- 探测层 ----
@@ -65,7 +65,7 @@ def test_configured_reflects_openclaw_json(monkeypatch, tmp_path):
     cfg = tmp_path / "openclaw.json"
     cfg.write_text(json.dumps({"models": {"providers": {"anthropic": {"baseUrl": "x"}}}}),
                    encoding="utf-8")
-    monkeypatch.setenv("EASEL_OPENCLAW_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("LUMI_OPENCLAW_STATE_DIR", str(tmp_path))
     monkeypatch.setattr(la.shutil, "which", lambda c: "/usr/bin/claude" if c == "claude" else None)
     by_id = {a["id"]: a for a in la.detect_local_agents()}
     assert by_id["claude-code"]["configured"] is True
@@ -75,7 +75,7 @@ def test_broken_config_does_not_raise(monkeypatch, tmp_path):
     """openclaw.json 损坏时探测要能降级，不能把界面打挂。"""
     cfg = tmp_path / "openclaw.json"
     cfg.write_text("{ this is not json", encoding="utf-8")
-    monkeypatch.setenv("EASEL_OPENCLAW_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("LUMI_OPENCLAW_STATE_DIR", str(tmp_path))
     monkeypatch.setattr(la.shutil, "which", lambda c: None)
     assert la.summarize_local_agents()["installedCount"] == 0
 
@@ -97,7 +97,7 @@ def sandbox(tmp_path, monkeypatch):
     env_file.write_text("OPENAI_BASE_URL=https://api.openai.com/v1\n", encoding="utf-8")
     monkeypatch.setattr(web, "ENV_FILE", env_file)
 
-    oc_dir = tmp_path / ".openclaw-easel"
+    oc_dir = tmp_path / ".openclaw-lumi"
     oc_dir.mkdir()
     oc = oc_dir / "openclaw.json"
     oc.write_text(json.dumps({

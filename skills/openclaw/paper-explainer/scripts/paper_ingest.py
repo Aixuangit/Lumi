@@ -6,7 +6,7 @@
 「结构化 asset library」骨架 JSON（供 LLM 填提炼内容）。**通俗化提炼与分镜脚本由 LLM 完成**。
 
 解析优先用 MinerU（含公式/图表结构化，需 MINERU_API_TOKEN）；无 token 退化到 pdfplumber（纯文本）。
-联网遵循 Easel 代理约定：先读 http(s)_proxy，其次 EASEL_PROXY，都无则直连。
+联网遵循 Lumi 代理约定：先读 http(s)_proxy，其次 LUMI_PROXY，都无则直连。
 
 子命令：
     check      离线自检：依赖是否就位、MinerU token/代理是否配置
@@ -75,13 +75,13 @@ def _prep_out(path: str) -> Path:
     return p
 
 
-# ── 代理（遵循 Easel 约定）──────────────────────────────────────────
+# ── 代理（遵循 Lumi 约定）──────────────────────────────────────────
 def _proxies() -> dict:
     for k in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"):
         v = os.environ.get(k)
         if v:
             return {"http": v, "https": v}
-    v = os.environ.get("EASEL_PROXY")
+    v = os.environ.get("LUMI_PROXY")
     if v:
         return {"http": v, "https": v}
     return {}  # 直连
@@ -129,12 +129,12 @@ def fetch(paper: str, out: str) -> str:
         return str(dst)
     url = info["pdf_url"]
     dst = _prep_out(out)
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Easel"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Lumi"})
     try:
         with _opener().open(req, timeout=60) as r:
             data = r.read()
     except Exception as e:
-        _die(f"下载失败：{url}\n  {e}\n  （需外网？检查 http(s)_proxy / EASEL_PROXY）")
+        _die(f"下载失败：{url}\n  {e}\n  （需外网？检查 http(s)_proxy / LUMI_PROXY）")
     if not data[:5] == b"%PDF-":
         _die(f"下载内容不是 PDF（可能是页面/重定向）：{url}")
     dst.write_bytes(data)
@@ -201,7 +201,7 @@ def _mineru_rest(pdf: Path, out_dir: Path, token: str) -> dict:
                "Authorization": f"Bearer {token}", "Accept": "*/*"}
     model = os.environ.get("MINERU_MODEL", "pipeline")
     entry = {"name": pdf.name, "is_ocr": False,
-             "data_id": "easel_" + re.sub(r"[^0-9A-Za-z_.-]", "_", pdf.stem)[:64]}
+             "data_id": "lumi_" + re.sub(r"[^0-9A-Za-z_.-]", "_", pdf.stem)[:64]}
     payload = {"enable_formula": True, "enable_table": True,
                "model_version": model, "files": [entry]}
     lang = os.environ.get("MINERU_LANG")
@@ -415,11 +415,11 @@ def _selftest() -> int:
     os.environ.pop("HTTPS_PROXY", None)
     os.environ.pop("http_proxy", None)
     os.environ.pop("HTTP_PROXY", None)
-    os.environ.pop("EASEL_PROXY", None)
+    os.environ.pop("LUMI_PROXY", None)
     chk("无代理时直连", _proxies() == {})
-    os.environ["EASEL_PROXY"] = "http://x:3128"
-    chk("EASEL_PROXY 生效", _proxies().get("https") == "http://x:3128")
-    os.environ.pop("EASEL_PROXY", None)
+    os.environ["LUMI_PROXY"] = "http://x:3128"
+    chk("LUMI_PROXY 生效", _proxies().get("https") == "http://x:3128")
+    os.environ.pop("LUMI_PROXY", None)
 
     print("✅ selftest 通过" if ok else "❌ selftest 失败")
     return 0 if ok else 1

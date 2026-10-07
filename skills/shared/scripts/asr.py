@@ -34,7 +34,7 @@ from pathlib import Path
 # ── 常量 ──────────────────────────────────────────────────────────────
 # 默认外网代理（faster-whisper 首次从 HuggingFace 下模型时用）。
 # 环境里已设 https_proxy/http_proxy 则优先用环境变量，不覆盖。
-_DEFAULT_PROXY = os.environ.get("EASEL_PROXY", "")  # lab 在 .env 设 EASEL_PROXY；不设则不走代理
+_DEFAULT_PROXY = os.environ.get("LUMI_PROXY", "")  # lab 在 .env 设 LUMI_PROXY；不设则不走代理
 
 _MODELS = ["tiny", "base", "small", "medium", "large-v3"]
 
@@ -273,7 +273,7 @@ def _transcribe_audio(audio: Path, a) -> tuple[list[tuple[float, float, str]], d
     # 规避某些代理下 huggingface_hub 自动下载失败的问题；否则交给 faster-whisper 自动下载。
     model_ref = a.model
     if "/" not in a.model and not Path(a.model).exists():
-        local = Path.home() / ".cache" / "easel-models" / f"faster-whisper-{a.model}"
+        local = Path.home() / ".cache" / "lumi-models" / f"faster-whisper-{a.model}"
         if (local / "model.bin").is_file():
             model_ref = str(local)
             print(f"[asr] 使用本地缓存模型 {local}", file=sys.stderr)
@@ -283,7 +283,7 @@ def _transcribe_audio(audio: Path, a) -> tuple[list[tuple[float, float, str]], d
         model = WhisperModel(model_ref, device=a.device, compute_type=a.compute_type)
     except Exception as e:  # noqa: BLE001
         _die(f"加载模型失败（可能是模型下载失败/网络/代理问题）: {e}"
-             f"\n提示：可手动下载模型到 ~/.cache/easel-models/faster-whisper-{a.model}/"
+             f"\n提示：可手动下载模型到 ~/.cache/lumi-models/faster-whisper-{a.model}/"
              f"（config.json/model.bin/tokenizer.json/vocabulary.txt）", 4)
 
     language = None if a.language in (None, "", "auto") else a.language

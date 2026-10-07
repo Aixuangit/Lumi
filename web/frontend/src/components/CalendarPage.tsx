@@ -1,3 +1,4 @@
+import PageTitle from './PandaDecor';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchSchedule, createSchedule, updateSchedule, deleteSchedule, fetchScheduleContext } from '../lib/api';
 import type { ScheduleItem, ScheduleInput, ScheduleContext } from '../lib/api';
@@ -128,7 +129,7 @@ export default function CalendarPage() {
     <div className="page-scroll calendar-page">
       <div className="page-head">
         <div>
-          <h1 className="page-title"><IconCalendar size={21} /> 内容日历</h1>
+          <PageTitle><IconCalendar size={21} /> 内容日历</PageTitle>
           <p className="page-subtitle">每天各平台发什么一目了然——发布自动落库，可记录排期与平台活动。</p>
         </div>
         <div className="cal-nav">

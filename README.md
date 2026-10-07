@@ -1,414 +1,347 @@
-<p align="left">
-  <img src="assets/readme/logos/zhejiang_university_horizontal_readme.png#gh-light-mode-only" width="106" align="middle" alt="Zhejiang University">
-  <img src="assets/readme/logos/zhejiang_university_horizontal_dark.png#gh-dark-mode-only" width="106" align="middle" alt="Zhejiang University">
-  &nbsp;&nbsp;&nbsp;
-  <img src="assets/readme/logos/peking_university_horizontal_red.png#gh-light-mode-only" width="98" align="middle" alt="Peking University">
-  <img src="assets/readme/logos/peking_university_horizontal_dark.png#gh-dark-mode-only" width="98" align="middle" alt="Peking University">
-</p>
+<p align="center"><img src="web/static/lumi-panda.png" width="150" alt="Lumi 熊猫"></p>
+<h1 align="center">Lumi</h1>
+<p align="center">从网页参考到品牌创作，再到发布草稿的本地社媒工作台</p>
+<p align="center"><strong>简体中文</strong> · <a href="README_EN.md">English</a> · <a href="extensions/lumi-clipper/README.md">浏览器插件</a> · <a href="LICENSE">Apache-2.0</a></p>
 
-<p align="center">
-  <img src="assets/readme/brand.png#gh-light-mode-only" width="640" alt="Easel">
-  <img src="assets/readme/brand-dark.png#gh-dark-mode-only" width="640" alt="Easel">
-  <br>
-  <img src="assets/readme/logos/real_lab_horizontal_readme.png" width="74" alt="REAL Lab">&thinsp;&thinsp;<img src="assets/readme/logos/opendcai_lab_horizontal_readme.png#gh-light-mode-only" width="83" alt="OpenDCAI Lab"><img src="assets/readme/logos/opendcai_lab_horizontal_readme_dark.png#gh-dark-mode-only" width="83" alt="OpenDCAI Lab">
-</p>
+> **项目来源声明：Lumi 是基于 [ZJU-REAL/Easel](https://github.com/ZJU-REAL/Easel) 复刻与二次开发的衍生项目。**
+> 保留 Easel 的基础架构、技能体系与上游 Git 历史，在此基础上增加浏览器采集、资料库、多品牌工作空间和创作到发布的衔接功能。本项目由衍生项目维护者独立维护，非 Easel 官方版本，也不代表浙江大学、北京大学或原作者团队。原项目及第三方组件版权归各自作者所有。
+>
+> 差异对照以本仓库继承的 Easel 提交 `40f08d9` 为基线，不意味着这些功能在上游未来版本中不会出现。原项目是社媒 Agent 与内容工作流的来源，不能把这些既有能力全部归为 Lumi 原创。
 
-<p align="center">
-  <strong>简体中文</strong> · <a href="README_EN.md">English</a>
-</p>
+![Lumi 本地工作台，演示品牌和演示作品](assets/readme/screenshots/01-workspace-light.png)
 
-<p align="center">
-  你的私人、持续进化的社媒运营助手<br>
-  从一个想法开始，完成发现、策划、创作、发布与复盘。
-</p>
+## 目录
 
-<p align="center">
-  <a href="https://zju-real.github.io/Easel/"><img src="https://img.shields.io/badge/Easel-Project_Page-F05A3C?style=flat-square&logo=googlechrome&logoColor=white" alt="Easel Project Page"></a>
-  <img src="https://img.shields.io/badge/OpenClaw-powered-111827?style=flat-square" alt="Powered by OpenClaw">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
-  <a href="docs/skill-function-mapping.md"><img src="https://img.shields.io/badge/Skills-113-0F9D8A?style=flat-square" alt="113 Skills"></a>
-  <a href="https://github.com/ZJU-REAL/Easel/stargazers"><img src="https://img.shields.io/github/stars/ZJU-REAL/Easel?style=flat-square&color=F6C344" alt="GitHub Stars"></a>
-  <a href="https://github.com/ZJU-REAL/Easel/releases/latest"><img src="https://img.shields.io/github/v/release/ZJU-REAL/Easel?style=flat-square&color=0F9D8A&label=release" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2EA44F?style=flat-square" alt="License: Apache 2.0"></a>
-  <a href="assets/readme/wechat-group.png"><img src="https://img.shields.io/badge/微信群-加入交流-07C160?style=flat-square&logo=wechat&logoColor=white" alt="WeChat Group"></a>
-</p>
+- [相较 Easel 增加了什么](#相较-easel-增加了什么)
+- [截图与功能详解](#截图与功能详解)
+- [快速开始](#快速开始)
+- [浏览器插件安装与配对](#浏览器插件安装与配对)
+- [完整使用流程](#完整使用流程)
+- [模型与配置](#模型与配置)
+- [数据保存与备份](#数据保存与备份)
+- [能力边界与常见问题](#能力边界与常见问题)
+- [开发与验证](#开发与验证)
+- [目录结构](#目录结构)
+- [来源与许可证](#来源与许可证)
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/195527?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-195527" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/195527/daily?language=Python" alt="ZJU-REAL%2FEasel | Trendshift" width="250" height="55"/></a>
-</p>
+## 相较 Easel 增加了什么
 
-![Easel 产品宣传海报](assets/readme/poster.png)
+Easel 已经提供基于 OpenClaw 的社媒 Agent，以及热点发现、选题策划、图文与音视频生成、账号画像、内容日历、多平台发布和归因等基础能力。Lumi 主要围绕「参考资料怎样进来」「多个品牌怎样分别管理」「如何把成品接到发布流程」继续开发。
 
-## 🎨 Easel 是什么
+| 方向 | 继承的 Easel 基线 | Lumi 新增或改造 |
+| --- | --- | --- |
+| 浏览器采集 | 基线没有此独立采集扩展 | 自带 Manifest V3 插件「保存到 lumi」，支持网页、摘录、图片、链接和部分社媒媒体采集 |
+| 参考资料 | 素材附件与内容产物管理 | 独立资料库，保存来源、作者、全文、备注、分组、标签及本地媒体，支持任务状态、重试和回收站 |
+| 创作引用 | 对话、账号画像与附件 | 资料引用卡片、历史引用快照、完整参考上下文导入，原资料修改后历史引用仍可复现 |
+| 品牌事实 | 账号画像与运营记忆 | 品牌介绍、定位、人群、语气、产品规格、卖点、允许宣传信息、关联账号与品牌素材 |
+| 多品牌 | 通用项目、会话、日历与草稿 | 品牌空间切换；会话、作品、排期、灵感、发布草稿分别归属品牌；支持归档与旧数据迁移 |
+| 品牌创作 | 既有 Agent 和内容技能 | 选品牌、产品、账号及参考资料后，完整导入到新对话；继续用常规聊天与工具创作 |
+| 参考笔记改写改图 | 原有小红书创作、图像生成编辑 | 增加 `xhs-note-recreate`，逐图查看参考，保留叙事与顺序，整张重新生成；只有明确选择产品时才替换产品 |
+| 发布草稿 | 发布中心与项目内容库 | 从内容库按文章、素材组导入；优先提取发布章节，过滤过程素材，保留完整正文和配图顺序 |
+| 小红书手机交接 | 平台登录与浏览器发布 | 手机扫码发布预览，局域网交接文案及素材，在手机 App 内检查并确认 |
+| 媒体查看 | 成品展示 | 统一放大预览、缩放、前后切换与视频播放，接入资料库、品牌素材和发布导入 |
+| 界面与命名 | Easel 命名与原有界面 | Lumi CLI、独立 OpenClaw profile、熊猫视觉、日夜模式与更集中导航 |
 
-Easel 是一个面向社交媒体创作者的开源内容工作台。它把 OpenClaw Agent、账号画像、内容技能和真实的媒体工具接在一起，让 Agent 不只回答“应该怎么做”，而是直接把内容做出来并归档，且可实现直接/按需发布。
+本版本技能契约校验识别 **115 个技能**。技能数量并不代表所有第三方模型或平台操作都已在当前机器验收；模型配置、平台登录、外部接口与网络仍影响实际执行。
 
-你可以把它理解成一个会记住你的内容搭档：它了解账号定位、受众、风格、平台限制和历史表现，从热点发现一直陪你做到发布，再把结果带回下一次创作。
+## 截图与功能详解
 
-Easel 宣传演示：
+**以下 17 张截图来自当前代码运行的真实界面，使用隔离数据库、虚构品牌、演示网页和合成配图。** 未使用真实账号、聊天内容或配对密钥；演示素材不是 AI 实际生成或平台采集成功的证明。手机二维码来自临时演示服务，服务已关闭，图片仅展示交互。截图说明与功能边界应一起阅读。
 
-https://github.com/user-attachments/assets/4dd060dc-53dd-4bb2-99a3-e65ab6f65166
+### 1. 独立浏览器插件：把看到的内容保存下来
 
-Easel 围绕五个连续工作流展开：**发现**适合账号的热点与机会，**策划**选题、标题、脚本和排期，
-**创作**图文、音频与视频内容，**发布**经过检查和平台适配的成品直接到对应平台，再通过**归因**分析表现并把有效经验沉淀回账号画像。
+插件源码与主项目一起开源，目录为 [`extensions/lumi-clipper`](extensions/lumi-clipper)。无需另一个桌面采集软件，插件直接连接本机 Lumi。
 
-#### 📌 使用提示与研究愿景
+- 点击工具栏可预览网页标题、正文、作者和图片。
+- 右键页面、选中文字、图片或链接，选择对应保存入口。
+- 保存前可修改正文、分组、标签、备注，勾选需要下载的媒体。
+- 对重复来源选择更新或另存，避免把重复内容当成新资料。
+- 小红书图文支持按目标笔记 ID 解析详情页状态和图片顺序；短链接按需申请站点权限并打开临时页。
+- 正文入库与媒体下载分别进行，逐图显示状态；下载失败仍保留正文和来源。
 
-> - **推荐使用 Web 前端**：前端提供完整的会话、素材、账号、画像、内容库和发布管理能力，体验和功能比单独使用 CLI 更全面，也是我们推荐的使用方式；部分终端专有的显示问题见[已知问题](docs/known-issues.md)。
-> - **谨慎自动发布到小红书**：小红书平台可能检测自动化操作，存在验证、限流或账号风控风险；建议使用预览与发布前检查，并由用户确认后手动发布，其他平台正常。
-> - **从研究走向真实生活**：Easel 是我们将研究成果应用到真实社媒创作场景的一次实践。后续我们会继续研究 AI 在社媒场景中的社交智能，让 Agent 更好地理解创作者、受众与真实互动。
+![插件采集预览：编辑正文、分组、标签与备注](assets/readme/screenshots/17-extension-capture.png)
 
-## ✨ 为什么是 Easel
+插件使用 `activeTab`、`scripting`、`storage`、`contextMenus` 和本机接收地址权限。仅在主动点击或右键时采集；小红书详情与短链接按需申请权限。插件当前仅支持 `localhost` / `127.0.0.1`，尚不支持远程服务器配对。
 
-- **一个 Agent 贯穿完整链路**：发现热点、评估选题、规划日历、生成文案与视觉、制作视频、发布和归因在同一个工作流中完成。
-- **画像驱动，而不是一次性生成**：每个账号有独立的定位、风格、受众、平台、偏好和记忆，输出会越来越贴合真实账号。
-- **技能是真执行，不是功能清单**：图片、卡片、配音、字幕、剪辑、短剧和发布技能都配有可运行脚本，成品写入 `outputs/`。
-- **一份素材，多种平台形态**：同一主题可以改写成小红书卡片、短视频、知乎长文或短帖，并遵循不同平台的格式和字数要求。
-- **项目化保存产物**：内容、素材、中间文件和元数据按项目归档，后续修改、重试和发布不会散落在聊天记录里。
-- **真实发布与复盘闭环**：目前支持小红书、抖音、快手、知乎、B 站、微信视频号、微信公众号七个平台的登录、适配和发布，并可回收账号数据。
+![插件连接设置：扩展 ID、接收地址与配对凭证](assets/readme/screenshots/16-extension-settings.png)
 
-## 🧭 五层内容工作流
+### 2. 资料库：参考与成品分开保存
 
-1. **发现**：聚合热榜、行业新闻、竞品动态和用户讨论，筛选真正适合账号的机会。
-2. **策划**：把机会变成选题、标题、脚本和内容矩阵，写入内容日历。
-3. **创作**：生成文案、卡片、海报、信息图、音频、视频、短剧和论文解读等可发布素材。
-4. **发布**：按平台适配标题、正文、画幅和媒体要求，执行发布前检查并发送到已登录账号。
-5. **归因**：读取播放、互动、评论和内容表现，把有效结构和偏好沉淀回账号画像。
+资料库管理网页、摘录、图片和视频参考，内容库管理创作产物。每份资料有独立标题、作者、来源、正文、备注、标签、分组及下载任务。可搜索、编辑、手动上传媒体、移入回收站、恢复或重试下载。
 
-## 🧰 已经落地的能力
+![资料库的演示参考、标签与操作入口](assets/readme/screenshots/04-reference-library.png)
 
-| 能力层 | 已实现功能 |
-|---|---|
-| **发现** | 全网热搜聚合、垂类趋势研究、内容缺口分析、节日与事件日历、平台算法动态、竞品分析、行业资讯、跨平台差异、RSS 聚合、UGC 发现 |
-| **策划** | 账号定位分析、受众画像、人设与声音构建、账号诊断、选题矩阵、选题评分、热点结合、系列内容规划、标题与 Hook、文章大纲、分镜脚本、内容日历、跨平台复用、直播策划、营销活动与商单方案 |
-| **文字与视觉** | 社媒文案、短视频与中长视频脚本、小红书笔记、长文、小说、去 AI 感改写、风格迁移、论文解读、金句卡、小红书知识卡、海报、信息图、数据图表、思维导图、对比图、电商详情图、Meme、AI 生图、图片增强、去背景与批处理 |
-| **音频与视频** | 文字转语音、多角色配音、声音克隆、AI 音乐、降噪、混音、语音转文字、音频可视化、AI 视频、AI 短剧、字幕与翻译、视频剪辑、长视频切片、直播高光、横竖版转换、片头片尾、相册视频、音乐卡点、绿幕换背景、视频转图文与章节目录 |
-| **发布与归因** | 发布质量门禁、敏感与版权风险检查、平台搜索优化、发布 Checklist、多平台格式适配；小红书、抖音、快手、知乎、B 站、微信视频号、微信公众号登录与发布；内容日历回写、账号数据、评论洞察、内容复盘、ROI 与画像记忆 |
+资料详情保留全文及来源，媒体保存到本地后才能作为本地素材使用。对于视频，当前引用的是标题、正文、备注和来源，不自动转写，也不自动做画面分析。
 
-## 🖥️ 工作台功能示例
+![资料详情：完整正文、备注与本地配图](assets/readme/screenshots/05-reference-detail.png)
 
-下面只展示 Easel 工作台中的四个代表性功能，并不是完整功能清单。更多发现、策划、创作、发布和归因能力，
-可以在工作台的技能库或[能力地图](docs/skill-function-mapping.md)中查看。
+统一媒体查看器支持放大、缩放、切换图片和播放视频，便于在引用或发布前逐个核对素材。
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>🧬 账号画像</strong><br>
-      <sub>通过基础信息、社媒链接、运营意图和偏好红线建立账号上下文；一份画像可以跨多个平台和会话持续使用。</sub><br><br>
-      <img src="assets/readme/features/profile.png" width="100%" alt="Easel 账号画像配置">
-    </td>
-    <td width="50%" valign="top">
-      <strong>🔥 热点雷达</strong><br>
-      <sub>聚合微博、抖音、知乎、B 站、百度和头条等平台热榜，帮助 Agent 从实时趋势中筛选适合当前账号的选题。</sub><br><br>
-      <img src="assets/readme/features/discover.png" width="100%" alt="Easel 多平台热点雷达">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>📅 内容日历</strong><br>
-      <sub>统一管理选题、草稿、待发、已发和平台活动，结合节日节点规划内容，并记录每一天的发布安排。</sub><br><br>
-      <img src="assets/readme/features/calendar.png" width="100%" alt="Easel 内容日历">
-    </td>
-    <td width="50%" valign="top">
-      <strong>📣 发布中心</strong><br>
-      <sub>从一份母版内容生成多平台版本，集中完成格式适配、媒体附件、发布前检查、预览和真实发布。</sub><br><br>
-      <img src="assets/readme/features/publish.png" width="100%" alt="Easel 多平台发布中心">
-    </td>
-  </tr>
-</table>
+![本地图片放大预览](assets/readme/screenshots/06-media-preview.png)
 
-## 🖼️ 真实产物
+夜间模式覆盖新增资料库及相关对话组件。
 
-这些文件来自 Easel 的实际工作流，主页中也有同一批案例的分类展示。
-README 的品牌图、海报、案例图片和视频统一保存在 `assets/readme/`；产品主页使用独立的
-`web/static/showcase/` 素材，其中视频保持为 6 秒轻量预览。
+![资料库夜间模式](assets/readme/screenshots/15-reference-library-dark.png)
 
-### 📚 论文解读与知识卡片
+### 3. 配对凭证：插件只获得采集入口
 
-<p align="center">
-  <img src="assets/readme/showcase/spatialevo-cards-strip.jpg" width="49%" alt="SpatialEvo 论文解读卡片">
-  <img src="assets/readme/showcase/spatialladder-cards-strip.jpg" width="49%" alt="SpatialLadder 论文解读卡片">
-</p>
-<p align="center"><sub>SpatialEvo · 论文解读　/　SpatialLadder · VLM 视觉叙事</sub></p>
+在资料库生成绑定扩展 ID 的凭证，复制到插件设置后使用。服务端保存 SHA-256 摘要，凭证只在生成时展示；可随时撤销配对，旧凭证失效。不要把有效凭证放入截图、网页或仓库。
 
-<p align="center">
-  <img src="assets/readme/showcase/culture-mt-cards-strip.jpg" width="49%" alt="CULTURE-MT 研究卡片">
-  <img src="assets/readme/showcase/knowu-cards-strip.jpg" width="49%" alt="KnowU-Bench 论文解读卡片">
-</p>
-<p align="center"><sub>CULTURE-MT · 文化翻译　/　KnowU-Bench · 侦探漫画</sub></p>
+![资料库内的插件配对入口，未生成任何密钥](assets/readme/screenshots/07-extension-pairing.png)
 
-<p align="center">
-  <img src="assets/readme/showcase/agentg2-cards-strip.jpg" width="49%" alt="AGENT G2 论文解读卡片">
-  <img src="assets/readme/showcase/pause-cards-strip.jpg" width="49%" alt="Pause or Fabricate 论文解读卡片">
-</p>
-<p align="center"><sub>AGENT G2 · 暗夜英雄　/　Pause or Fabricate · 角色化科普</sub></p>
+### 4. 引用创作：资料直接进入对话
 
-### 📖 小说与故事
+从资料库选择资料后「引用创作」，或在输入框点击「资料」。对话以卡片展示引用内容，历史消息绑定服务端快照；修改、回收原资料不会改变已发送引用，重试沿用原快照。
 
-<p align="center">
-  <img src="assets/readme/showcase/novel-xiuxian.png" width="24%" alt="外门弟子整顿修仙界">
-  <img src="assets/readme/showcase/novel-horror.png" width="24%" alt="中元节那晚">
-  <img src="assets/readme/showcase/novel-romance.png" width="24%" alt="我和相亲对象互演正常人">
-  <img src="assets/readme/showcase/novel-seventh.png" width="24%" alt="第七格">
-</p>
-<p align="center"><sub>搞笑修仙　/　恐怖短篇　/　爱情喜剧　/　悬疑故事</sub></p>
+引用资料不会立即请求模型。你需要主动输入要求并发送，例如：
 
-### 🌿 生活分享与梗内容
-
-<p align="center">
-  <img src="assets/readme/showcase/life-color-cards-strip.jpg" width="49%" alt="丰富多彩的生活">
-  <img src="assets/readme/showcase/life-mountain-cards-strip.jpg" width="49%" alt="大山大水">
-</p>
-<p align="center"><sub>生活方式　/　自然记录</sub></p>
-
-<p align="center">
-  <img src="assets/readme/showcase/life-chengdu-cards-strip.jpg" width="49%" alt="成都乡土生活">
-  <img src="assets/readme/showcase/jokes-cards-strip-wide.jpg" width="49%" alt="开学趣事梗卡">
-</p>
-<p align="center"><sub>城市生活　/　梗内容</sub></p>
-
-### 🎬 视频成片
-
-为便于快速浏览，这里使用可点击的视频封面。点击封面查看最长 1 分钟的轻量预览，点击封面下方的标题
-查看完整成片。
-
-**论文解读视频**
-
-<p align="center">
-  <a href="assets/readme/videos/preview/spatialladder-explainer.mp4"><img src="assets/readme/videos/thumbnails/spatialladder-explainer.jpg" width="49%" alt="播放 SpatialLadder 论文解读预览"></a>
-  <a href="assets/readme/videos/preview/culture-mt-explainer.mp4"><img src="assets/readme/videos/thumbnails/culture-mt-explainer.jpg" width="49%" alt="播放 CULTURE-MT 论文解读预览"></a>
-</p>
-<p align="center"><sub>▶ 点击封面播放预览 · 查看完整视频：<a href="assets/readme/videos/full/spatialladder-explainer.mp4">SpatialLadder</a>　/　<a href="assets/readme/videos/full/culture-mt-explainer.mp4">CULTURE-MT</a></sub></p>
-
-**口播、连续剧与 AI 角色短视频**
-
-<p align="center">
-  <a href="assets/readme/videos/preview/ordinary-person.mp4"><img src="assets/readme/videos/thumbnails/ordinary-person.jpg" width="24%" alt="播放普通人口播剧预览"></a>
-  <a href="assets/readme/videos/preview/hanako-change.mp4"><img src="assets/readme/videos/thumbnails/hanako-change.jpg" width="24%" alt="播放花子的转变预览"></a>
-  <a href="assets/readme/videos/preview/cyber-cultivation.mp4"><img src="assets/readme/videos/thumbnails/cyber-cultivation.jpg" width="24%" alt="播放赛博修仙预览"></a>
-  <a href="assets/readme/videos/preview/cyber-turtle.mp4"><img src="assets/readme/videos/thumbnails/cyber-turtle.jpg" width="24%" alt="播放赛博吃播甲鱼预览"></a>
-</p>
-<p align="center"><sub>▶ 点击封面播放预览 · 查看完整视频：<a href="assets/readme/videos/full/ordinary-person.mp4">普通人</a>　/　<a href="assets/readme/videos/full/hanako-change.mp4">花子的转变</a>　/　<a href="assets/readme/videos/full/cyber-cultivation.mp4">赛博修仙</a>　/　<a href="assets/readme/videos/full/cyber-turtle.mp4">赛博吃播甲鱼</a></sub></p>
-
-**氛围影像与横版内容**
-
-<p align="center">
-  <a href="assets/readme/videos/preview/jilong-news.mp4"><img src="assets/readme/videos/thumbnails/jilong-news.jpg" width="32%" alt="播放西藏吉隆泥石流预览"></a>
-  <a href="assets/readme/videos/preview/daomu-book.mp4"><img src="assets/readme/videos/thumbnails/daomu-book.jpg" width="32%" alt="播放盗墓笔记小说介绍预览"></a>
-  <a href="assets/readme/videos/preview/zju-intro.mp4"><img src="assets/readme/videos/thumbnails/zju-intro.jpg" width="32%" alt="播放浙江大学介绍预览"></a>
-</p>
-<p align="center"><sub>▶ 点击封面播放预览 · 查看完整视频：<a href="assets/readme/videos/full/jilong-news.mp4">西藏吉隆泥石流</a>　/　<a href="assets/readme/videos/full/daomu-book.mp4">盗墓笔记小说介绍</a>　/　<a href="assets/readme/videos/full/zju-intro.mp4">浙江大学</a></sub></p>
-
-## 🚀 快速开始
-
-环境要求：Linux、macOS 或 Windows 10/11、Python 3.10 及以上、Python `venv` 模块和 `git`。安装向导会检查 Node.js 24.16+（24.x）、26.1+（26.x）或 27+（25.x 与 26.0 不兼容）、FFmpeg、Playwright/Chromium；缺少 Node.js 时会按系统给出安装引导。
-
-```bash
-git clone https://github.com/ZJU-REAL/Easel.git
-cd Easel
-bash setup.sh
+```text
+参考这篇内容的组织方式，结合我的品牌事实，写一篇工作日带饭主题的小红书文案。
+保留自然语气，不编造产品卖点，配图使用我上传的素材。
 ```
 
-Windows 原生安装请在 PowerShell 中执行（不需要 WSL）：
+![对话输入区的资料引用卡片](assets/readme/screenshots/08-chat-reference.png)
+
+### 5. 品牌资料与多品牌工作空间
+
+品牌资料保存定位、受众、语气、视觉风格、常用标签、禁用说法，以及产品规格、价格、卖点、场景和允许宣传的信息。素材可按 Logo、商品实拍、包装、视觉参考分类；替换素材保留版本。
+
+![品牌事实表单及品牌空间选择](assets/readme/screenshots/02-brand-facts.png)
+
+![品牌产品资料：规格、卖点、价格与宣传依据](assets/readme/screenshots/03-brand-products.png)
+
+侧栏「品牌空间」支持搜索、新建、切换与显示归档品牌。**会话、作品、排期、灵感和发布草稿按品牌分别保存；参考资料库、画像定义、模型配置与平台登录态共享。** 品牌账号名称用于创作语气，不会自动切换实际平台登录账号，发布前应查看发布页显示的实际账号。
+
+新对话第一次发送时保存品牌文本事实快照，后续品牌变更不会改写旧对话。双标签页可分别选择不同品牌；切换空间不取消已运行的对话任务。归档品牌只读，有运行任务时不能归档。未保存表单切换时可保存、放弃或取消。
+
+首次运行会迁移旧会话、作品、日历和草稿；目前默认迁移品牌名为「阿韦家」，这是实现中的兼容默认值，可在品牌页调整名称。具体归属与备份规则见 [多品牌工作空间](docs/brand-workspaces.md)。本机品牌空间是业务组织功能，不是团队租户或操作系统权限隔离。
+
+### 6. 品牌创作：把完整资料导入新对话
+
+选择品牌、可选产品与账号、创作目标和参考资料，点击「导入资料并开始新对话」。系统导入品牌事实、完整画像、参考正文、备注、来源与已下载媒体，并保存独立素材副本。
+
+![品牌创作：选择参考资料与创作目标](assets/readme/screenshots/09-brand-creation.png)
+
+导入后继续使用普通对话中的模型和工具，没有独立的生成草稿流程。原资料修改或回收不影响已导入素材；尚未下载的图片会保留状态，不会被声明为已读取。导入本身不调用模型、不收费、不自动发布。
+
+![导入品牌与参考资料后的新对话](assets/readme/screenshots/10-brand-chat-import.png)
+
+参考笔记改写改图流程使用 [`xhs-note-recreate`](skills/openclaw/xhs-note-recreate/SKILL.md)：先逐张查看原图，保留构图、场景类型、数量、顺序与比例，整张重新生成并逐图对照自检，不要求像素完全相同。默认保留参考产品，只有明确选择或指定产品时才按所选产品素材替换；选择品牌不等于选择产品。品牌营销事实仍以自己的资料为准。只有明确要求仅改文字、仅加 Logo 等局部修改时才切换局部编辑。需要可用的图像模型与有权使用的参考素材；缺少原图或明确替换所需素材时会说明缺项。流程细节见 [品牌创作](docs/brand-studio.md)。
+
+### 7. 内容库 → 发布中心：文章与素材整组导入
+
+作品仍按项目保存到 `outputs/`，在内容库预览、继续修改并导入发布草稿。
+
+![当前品牌的内容库与演示项目](assets/readme/screenshots/11-content-library.png)
+
+导入弹窗按文章展示正文及媒体，优先提取「小红书文案」等发布章节，去除制作建议与 Markdown 排版符号。正文超限时提示修改，**不会静默缩写**。有 `.lumi.json` 成品清单时优先使用清单；没有时按目录分组，按编号排列配图，并排除过程素材。
+
+![选择发布文章、编辑正文与勾选配图](assets/readme/screenshots/12-publish-import.png)
+
+导入替换当前文案和附件，清空旧的平台适配文本，保留平台选择；草稿保存来源和素材顺序，刷新仍可恢复。已有草稿时会提示确认替换，导入操作不会发布。
+
+![发布中心：导入后的文案、配图与小红书预览](assets/readme/screenshots/13-publish-preview.png)
+
+### 8. 小红书手机扫码发布
+
+发布预览卡片提供「手机扫码发布」。电脑与手机在同一 Wi-Fi 下，扫码打开临时预览，再点击「打开小红书」，在 App 内核对并确认。无需在 Lumi 登录小红书，也不需要模型 Key。
+
+![小红书手机扫码发布弹窗；临时演示二维码已失效](assets/readme/screenshots/14-mobile-qr.png)
+
+二维码绑定生成时的内容快照，有效期 30 分钟，修改内容后需重新生成，重启 Lumi 后失效。手机中转服务默认使用 `9753` 端口，电脑需保持运行。支持 1–18 张 PNG/JPEG/WebP 图片，或一个 MP4/H.264 视频。iOS、安卓与不同浏览器的跳转行为存在差异；打开 App 不等于预填成功或发布成功，系统不会据此标记已发布。
+
+## 快速开始
+
+### 环境
+
+- Linux、macOS 或 Windows 10/11；Python 3.10+、Git 与 `venv`。
+- Node.js：安装器接受 24.16+（24.x）、26.1+（26.x）或 27+；不接受 25.x 或 26.0。
+- FFmpeg / ffprobe 用于音视频处理与校验，Playwright Chromium 用于相关浏览器功能。
+- 对话与 AI 创作需要配置自己的模型服务；浏览资料、维护品牌、导入草稿和手机扫码预览不要求模型 Key。
+
+### macOS / Linux
+
+```bash
+git clone https://github.com/Aixuangit/Lumi.git
+cd Lumi
+bash setup.sh
+source .venv/bin/activate
+lumi doctor
+lumi ping
+lumi web
+```
+
+### Windows PowerShell
 
 ```powershell
-git clone https://github.com/ZJU-REAL/Easel.git
-cd Easel
+git clone https://github.com/Aixuangit/Lumi.git
+cd Lumi
 Set-ExecutionPolicy -Scope Process Bypass
 .\setup.ps1
+.\.venv\Scripts\Activate.ps1
+lumi doctor
+lumi ping
+lumi web
 ```
 
-Windows 安装器会优先通过 `winget` 自动安装缺失的 Python 3.10+、Node.js 24.16+（24.x）、26.1+（26.x）或 27+、Git 和 FFmpeg；25.x 与 26.0 不兼容。如果系统没有 `winget`，再使用官方安装器安装并加入 PATH。随后安装器会创建项目内 `.venv`，安装 Python/Node 依赖、前端生产包和 Playwright Chromium，并使用独立的 `easel` OpenClaw profile。安装完成后可运行 `.venv\Scripts\easel.exe doctor` 检查环境。
+安装器创建 `.venv`、安装依赖与 OpenClaw、构建前端、安装 Chromium、同步技能并引导填写模型设置。使用独立 `lumi` OpenClaw profile。Windows 安装器优先通过 `winget` 处理缺失工具。完成后访问 **http://localhost:7860**；每次新终端需激活虚拟环境，或使用 `.venv/bin/lumi`（Windows：`.venv\Scripts\lumi.exe`）。
 
-`bash setup.sh` 是可重复运行的引导式安装器，直接执行即可，不需要先手动安装 Easel 依赖。安装过程中会：
-
-1. 检查 Python、Python `venv`、Node.js 和 Git；FFmpeg 缺失时会尝试通过系统包管理器安装，仍无法安装则停止并提示处理方式。
-2. 询问是否创建或复用项目虚拟环境 `.venv/`；默认选择 `Y`。如果系统缺少 `venv`，会提示安装对应系统包（例如 Debian/Ubuntu 的 `python3-venv`）。
-3. 检查或安装 OpenClaw，并创建独立的 `easel` profile，不覆盖用户已有的 `~/.openclaw/`。
-4. 安装 Python、Web、媒体和浏览器发布依赖，构建 React Web 工作台并安装 Chromium；这些步骤任一失败都会停止，不会回退成不完整安装。
-5. 在终端中引导配置 Agent 模型：可选择 Anthropic、OpenAI/OpenAI-compatible、其他 Anthropic-compatible 服务，API Key 输入不会回显。
-6. 同步 skills、校验 OpenClaw 配置并启动 gateway。
-
-如果已经提前配置了有效的 `.env`，安装器会复用配置，不会重复询问；如果使用重定向或 CI 等非交互模式，安装器会跳过提问并明确提示缺少的配置。
-
-安装完成后，`easel` 命令安装在项目的 `.venv` 中。先激活虚拟环境再运行（每次新开终端都要先激活）：
-
-```bash
-source .venv/bin/activate    # 激活后 easel 命令才可用（Windows：.venv\Scripts\activate）
-easel doctor                 # 检查运行环境
-easel ping                   # 实际测试 gateway 和 Agent
-easel web                    # 启动 Web 工作台
-# 或：easel chat              # 启动终端对话
-```
-
-> 如果提示 `easel: command not found`，就是虚拟环境没激活。也可以不激活、直接用完整路径运行，例如 `.venv/bin/easel doctor`（Windows：`.venv\Scripts\easel.exe doctor`）。
-
-启动 Web 工作台后访问 `http://localhost:7860`。安装完成后可以运行 `easel doctor` 检查环境，
-运行 `easel ping` 检查 gateway 和 Agent 连通性。
-
-安装器会统一安装 Web、媒体处理和浏览器发布所需的 Python 依赖：
+如果只是手动准备开发环境：
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -e .
-python3 -m playwright install chromium
-# 手动安装时仍需提前安装 ffmpeg
+python -m pip install -e . pytest
+python -m playwright install chromium
+npm ci --prefix web/frontend
+npm run build --prefix web/frontend
+# 对话还需要安装并配置 OpenClaw、同步技能与启动 gateway；建议用 setup.sh 完成。
+lumi web
 ```
 
-## ⚙️ 配置说明
+## 浏览器插件安装与配对
 
-最小配置只需要在项目根目录 `.env` 中提供一个可用的 LLM：
+插件已包含在同一仓库，不需要额外下载源码，也尚未上架 Chrome 商店。
 
-```bash
-ANTHROPIC_API_KEY=你的_API_Key
+1. 启动 `lumi web`，确认本机工作台可打开。
+2. Chrome 访问 `chrome://extensions`，开启「开发者模式」。
+3. 点击「加载已解压的扩展程序」，选择 **`extensions/lumi-clipper`** 文件夹，而非仓库根目录。
+4. 在插件详情页或插件连接设置中复制扩展 ID。
+5. 打开 Lumi「资料库 → 插件配对」，粘贴 ID，点击「生成配对凭证」。
+6. 插件连接设置中填写 `http://localhost:7860` 和凭证，点击「保存并检查连接」。
+7. 打开目标网页，点击工具栏「保存到 lumi」或右键保存；预览后点击「保存资料」。
+
+源码更新后，在扩展管理页点击「重新加载」。插件版本、采集策略、权限、下载限制和故障处理见 [插件完整说明](extensions/lumi-clipper/README.md)。Edge 等 Chromium 浏览器可尝试加载，但目前主要验收环境是 Chrome / Chromium。
+
+## 完整使用流程
+
+1. **建品牌**：填写真实产品事实、受众与表达风格，上传自己的 Logo 和实拍素材。
+2. **收资料**：从插件或手动新建参考，保存正文、来源和备注，确认媒体下载状态。
+3. **开始创作**：直接引用资料，或用品牌创作导入完整上下文；主动发送具体要求。
+4. **检查产物**：在内容库核对文案、图片顺序、品牌事实及对照结果。
+5. **导入草稿**：按文章选择正文和配图，编辑平台文案，检查实际平台账号。
+6. **发布或手机交接**：按需执行已登录平台的发布流程，或用小红书扫码入口在手机确认。
+7. **排期与复盘**：延用 Easel 的内容日历、发布记录和账号归因能力。
+
+## 模型与配置
+
+复制 `.env.example` 为 `.env`，仅填写实际需要的服务，不要把 `.env` 提交到 Git。安装向导也会帮助完成设置。
+
+```dotenv
+# Anthropic
+ANTHROPIC_API_KEY=REPLACE_ME
 CLAUDE_MODEL=anthropic/claude-sonnet-4-6
 ```
 
-也可以使用 OpenAI 或 OpenAI-compatible 服务：
-
-```bash
-OPENAI_API_KEY=你的_API_Key
-OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-4o
-```
-
-如果聊天 API 不提供向量模型，请单独配置 Embedding API；否则 OpenClaw 会默认请求 `text-embedding-3-small`，可能得到“模型不可用”。不配置独立向量 API 时，Easel 会显式使用关键词记忆检索，不会反复请求聊天端点的 embedding 模型：
+或配置 OpenAI-compatible 服务：
 
 ```dotenv
-EASEL_EMBEDDING_API_KEY=你的向量_API_Key
-EASEL_EMBEDDING_BASE_URL=https://your-embedding-provider.example/v1
-EASEL_EMBEDDING_MODEL=你的向量模型名
+OPENAI_API_KEY=REPLACE_ME
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=YOUR_MODEL_ID
 ```
 
-修改向量 provider 或模型后，使用对应 profile 重建一次索引：
+其他 Anthropic-compatible 服务使用 `LUMI_LLM_API_KEY`、`LUMI_LLM_BASE_URL` 与 `CLAUDE_MODEL`。媒体生成支持多个 provider，具体名称和参数以 `.env.example`、技能说明及工作台设置为准。更换服务后需同步 OpenClaw 配置；正常安装流程通过安装器完成。
+
+| 能力 | 配置 / 入口 | 说明 |
+| --- | --- | --- |
+| 对话与文本创作 | LLM Key、Base URL、模型，OpenClaw gateway | 使用自己的模型服务 |
+| 图片生成与编辑 | 技能库中的模型设置，相关图片技能 | 多图输入与费用取决于 provider |
+| 视频 / 音乐 / TTS | `VIDEO_PROVIDER` / `MUSIC_PROVIDER` / `VOICE_PROVIDER` 等 | `.env.example` 列出可选变量 |
+| 平台浏览器操作 | 工作台「账号」页登录 | 需要平台账号与 Chromium |
+| 公众号 | 账号页与公众号集成配置 | 见 [公众号集成说明](WECHAT_OA_INTEGRATION.md) |
+| Embedding | `LUMI_EMBEDDING_API_KEY` / `BASE_URL` / `MODEL` | 未配置独立向量服务时使用关键词记忆检索 |
+
+配置 Embedding provider 后可用 `openclaw --profile lumi memory index --force` 重建索引。模型服务的调用费用由你选择的服务商收取；保存资料、导入上下文和草稿不触发模型生成。
+
+| CLI 命令 | 用途 |
+| --- | --- |
+| `lumi web --port 7860` | Web 工作台 |
+| `lumi chat` | 终端对话 |
+| `lumi skill <name> -i "要求" [-p <画像>]` | 执行指定技能 |
+| `lumi doctor` / `lumi ping` | 环境检查 / 真实连通性检查 |
+| `lumi gateway start\|stop\|restart\|status\|logs` | Gateway 管理 |
+
+## 数据保存与备份
+
+| 路径 / 存储 | 内容 |
+| --- | --- |
+| `data/references/` | 资料 SQLite、媒体、任务、引用快照及配对摘要 |
+| `data/brands/` | 品牌数据库、素材版本、导入对话素材副本及迁移备份 |
+| `outputs/` | 项目成品、清单、日历、灵感及服务端会话相关数据 |
+| `profiles/` | 本地账号画像；仓库只公开 `_template` |
+| `.env` | 模型配置与凭证，禁止公开 |
+| 浏览器本地存储 | 聊天历史、草稿与部分界面偏好 |
+| OpenClaw profile 状态目录 | Agent 配置、记忆与平台浏览器登录态等 |
+
+备份时先停止服务，保留完整数据目录及相应浏览器历史；仅备份源码不能还原聊天或参考素材。`LUMI_REFERENCE_DIR`、`LUMI_BRAND_DIR` 可指定隔离数据目录。仓库排除真实数据、生成产物、凭证和登录态，仅公开模板、源码和精选演示截图。
+
+## 能力边界与常见问题
+
+- **这是什么版本？** 独立维护的 Easel 衍生版。本文差异针对继承提交，不保证上游当前功能完全相同。
+- **可直接部署成多人 SaaS 吗？** 当前按本机单用户设计；没有完成云端认证、团队权限、配额与租户隔离。不应直接当作公网多人服务。
+- **网页内容保存了但图片没保存？** 正文与媒体是不同阶段；查看下载状态，等待、重试或手动上传。保存来源链接不等于成功下载。
+- **视频下载是否都已验证？** 小红书与抖音视频路径受网络、登录、验证码与协议变更影响，目前没有完成真实平台视频全链路验收。图文解析测试不替代真实视频验收；详见插件说明。
+- **资料限制？** 每次引用最多 10 份，总序列化文本不超过 10 万字符，超限提示减少选择；单次最多选择 50 张图，图片上限 50MB、视频上限 500MB。
+- **历史资料改了，会影响旧对话吗？** 历史引用与品牌导入采用快照；新的引用可使用新版，旧消息保留已有版本。
+- **切换品牌后会换发布账号吗？** 不会。平台登录共享，必须核对发布页显示的实际账号。
+- **扫码打不开或素材没带入？** 确认同一局域网、9753 端口可访问、二维码有效、电脑仍运行；微信内可转到系统浏览器。App 协议兼容性随手机和版本不同。
+- **命令找不到？** 激活 `.venv` 或使用完整路径；Gateway / 模型问题先运行 `lumi doctor` 和 `lumi ping`。
+- **自动发布边界？** 继承的多平台能力依赖真实登录态与当前平台接口；仍需按页面提示检查内容并主动操作。平台协议可能变更，不能把 UI 入口视为成功发布保证。
+
+其他排障见 [已知问题](docs/known-issues.md)、[插件文档](extensions/lumi-clipper/README.md)、[品牌空间](docs/brand-workspaces.md)、[参考工作流评审](docs/xhs-reference-workflow-review.md)。
+
+## 开发与验证
 
 ```bash
-openclaw --profile easel memory index --force
+# 前端 TypeScript 与生产构建
+npm run build --prefix web/frontend
+
+# 全仓库 Python 测试（包含技能自己的测试）
+LUMI_BRAND_DIR=/tmp/lumi-test-brands LUMI_REFERENCE_DIR=/tmp/lumi-test-refs python -m pytest -q
+
+# 本地存储与插件解析
+node --test tests/test_brand_workspace_storage.js tests/test_brand_migration.js
+node tests/test_xhs_clipper.js
+
+# 技能契约与文档命令
+python scripts/validate_skills.py
+python scripts/validate_skill_commands.py
+
+# 隔离浏览器验收：不调用模型、不执行真实发布
+python tests/browser/brand_workspace_smoke.py
+python tests/browser/brand_studio_smoke.py
+python tests/browser/xhs_clipper_smoke.py
 ```
 
-或者使用其他 Anthropic-compatible 服务：
+2026-10-07 开源准备时，本机完整 Python 测试 **508 passed / 1 skipped**，前端生产构建通过，8 项 Node 存储测试与插件解析测试通过；115 个技能契约、276 条文档命令校验通过。浏览器验收范围见 [测试说明](tests/browser/README.md)。这些结果不等于所有模型调用、手机 App 预填或真实平台发布已验收。
 
-```bash
-EASEL_LLM_API_KEY=你的_API_Key
-EASEL_LLM_BASE_URL=https://你的服务地址/v1
-CLAUDE_MODEL=你的模型名
-```
-
-安装器会把这些标准配置同步到 OpenClaw。OpenClaw 支持但 Easel 没有预设环境变量映射的其他 provider，
-可以按 OpenClaw 自身的 provider/auth 配置方式配置；Easel 不会覆盖这些自定义配置。
-
-`.env.example` 还列出了视频、音乐、语音等可选模型配置。只需要配置实际使用的能力，也可以在 Web
-工作台的“技能库”中填写；没有配置的媒体 Skill 不会影响聊天、策划和文本创作。常见可选项包括：
-
-| 能力 | 配置入口 | 额外依赖 |
-|---|---|---|
-| AI 视频 | `VIDEO_PROVIDER` 及对应服务的 Key、URL、模型 | 相应视频生成服务 |
-| AI 音乐 | `MUSIC_PROVIDER` 及对应服务配置 | 相应音乐生成服务 |
-| 云端配音 | `VOICE_PROVIDER` 及对应服务配置 | 相应语音生成服务 |
-| 图片与音视频处理 | 无额外模型时也可使用本地工具 | FFmpeg |
-| 浏览器发布 | 在 Web“账号”页面登录目标平台 | Playwright Chromium、有效平台账号 |
-
-## 🧩 使用 Easel
-
-常用入口：
-
-| 命令 | 作用 |
-|---|---|
-| `easel web [--port 7860]` | 启动 Web 工作台 |
-| `easel chat` | 在终端开启多轮对话并选择账号画像 |
-| `easel skill <name> -i "..." [-p <画像>]` | 直接运行指定 Skill；输入也可以是文件路径 |
-| `easel doctor` | 检查 Python、Node.js、OpenClaw 和关键配置 |
-| `easel ping` | 检查 gateway 与 Agent 连通性 |
-| `easel gateway start\|stop\|restart\|status\|logs` | 管理 OpenClaw gateway |
-
-所有技能都通过 Easel 的 Agent 执行。Agent 会读取对应 `SKILL.md`，调用脚本和工具，并把产物保存到 `outputs/`。
-
-```bash
-easel skill quality-gate -i "帮我检查这条小红书文案"
-easel skill social-content -i "写一条介绍空间智能的微博"
-easel skill quality-gate -i "这是一段待发布文案" -p 科技数码达人
-```
-
-Web 工作台提供同样的能力，并额外管理会话、素材、账号、画像、内容库和发布状态。拖入对话框的素材会作为结构化附件传给 Agent，用户消息只显示实际输入的文字。
-
-## 🧬 账号画像
-
-一个画像对应 `profiles/<名字>/` 目录，包含六个维度：定位、风格、受众、平台、偏好与红线、长期记忆。
-
-```bash
-cp -r profiles/_template "profiles/我的账号"
-```
-
-在 Web 的“画像”页面可以直接创建和编辑；同一画像可以跨多个已登录平台使用。
-
-## 🏗️ 项目结构
+## 目录结构
 
 ```text
-Easel/
-├── easel/                    Python CLI：chat / web / skill / doctor / ping
-├── web/                      FastAPI 后端与 React 工作台
-├── skills/openclaw/          发现、策划、制作、发布、归因技能
-├── skills/shared/            跨技能脚本与参考资料
-├── assets/                   品牌、README 媒体与用户导入素材
-├── profiles/                 账号画像（每个画像一个目录）
-├── outputs/                  内容项目与最终产物
-├── openclaw/                 隔离 profile、workspace 与同步脚本
-└── docs/                     能力规范、能力地图与架构文档
+Lumi/
+├── lumi/                    # CLI、品牌/资料/发布导入/扫码等后端模块
+├── web/
+│   ├── app.py               # FastAPI API 与 Web 服务
+│   ├── frontend/            # React + TypeScript 工作台
+│   └── static/              # 图标、演示素材与静态页面
+├── extensions/lumi-clipper/ # MV3 浏览器插件完整源码
+├── skills/openclaw/        # 继承技能与新增参考笔记技能
+├── skills/shared/          # 配置、图片、清单与工作区工具
+├── openclaw/               # Gateway 配置与同步脚本
+├── profiles/_template/     # 可复用画像模板
+├── assets/readme/screenshots/ # 17 张当前版本演示截图
+├── docs/                   # 架构、品牌工作区、来源与排障
+├── tests/                  # Python、Node 与隔离浏览器验收
+└── setup.sh / setup.ps1     # 安装向导
 ```
 
-Easel 使用独立的 `easel` OpenClaw profile，不会覆盖你本机已有的 OpenClaw 配置。Web 默认运行在 `7860`；gateway 端口由 OpenClaw 决定（非默认 profile 会分配哈希端口，如 `easel` → `37289`，不是 `18789`），Easel 会自动解析，无需手配。
+## 来源与许可证
 
-## 📑 文档
+- **原项目：[ZJU-REAL/Easel](https://github.com/ZJU-REAL/Easel)**。Lumi 在 README、仓库说明和 NOTICE 中明确标注复刻与二次开发关系，保留上游 Git 历史，感谢原作者提供基础架构、技能和社媒工作流。
+- **本仓库：[Aixuangit/Lumi](https://github.com/Aixuangit/Lumi)**。新增代码与改造范围可在提交差异中查看；本项目不是 Easel 官方发行版。
+- 继续使用 [Apache License 2.0](LICENSE)，派生关系与修改说明见 [NOTICE](NOTICE)。第三方组件按各自许可证使用。
+- Easel 已有的第三方来源记录保留在 [ACKNOWLEDGMENTS](docs/ACKNOWLEDGMENTS.md)。插件交互参考与独立实现说明见 [REFERENCE-NOTES](extensions/lumi-clipper/REFERENCE-NOTES.md)；小红书状态字段解析参考项目在插件文档中单独标注。
+- 原仓库保留的展示视频、卡片等属于继承的上游资产，不应据此宣称由 Lumi 新增实现产出。本文功能截图使用本次独立的演示素材。
 
-- [能力地图](docs/skill-function-mapping.md)
-- [SKILL 接口规范](docs/SKILL-SPEC.md)
-- [提示词与架构分层](docs/prompt-stack.md)
-- [已知问题](docs/known-issues.md)
-- [完整致谢](docs/ACKNOWLEDGMENTS.md)
-
-## 🗺️ 开发计划（Roadmap）
-
-按优先级排列，欢迎在 Issue / PR 中认领或补充：
-
-- [ ] **1. 适配 Windows 系统** —— 完善原生 Windows 下安装、路径与编码、浏览器发布等全链路兼容。
-- [ ] **2. 安装简易化** —— 降低上手门槛，减少手动步骤，提供更顺滑的一键安装体验。
-- [ ] **3. 优化页面 Agent 交互** —— 改进 Web 工作台的对话交互、加载逻辑与流式反馈等体验细节。
-- [ ] **4. 适配更多 Agent Harness** —— 支持 OpenClaw 之外的更多 Agent 运行框架，例如 Claude Code、DeepSeek harness、Codex 等。
-
-## 🙏 致谢
-
-Easel 的技能体系和工作流受益于许多优秀的开源项目、工具与内容方法论。感谢所有原作者和社区贡献者；
-具体项目、用途和许可信息请查看[完整致谢](docs/ACKNOWLEDGMENTS.md)。
-
-欢迎参与贡献与讨论。有想法、问题或改进建议，欢迎提交 Issue 或 PR；也欢迎扫码加入我们的微信交流群：
-
-<p align="center">
-  <img src="assets/readme/wechat-group.png" width="240" alt="Easel 微信交流群二维码">
-</p>
-<p align="center"><sub>Easel 交流群 · 二维码定期更新，若已失效请通过 Issue 联系我们</sub></p>
-
-### 🤝 Contributors
-
-<table>
-  <tr>
-    <td align="center" width="84"><a href="https://github.com/lidingm"><img src="https://github.com/lidingm.png?size=96" width="72" height="72" alt="lidingm"><br><strong>lidingm</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/qywMichelle"><img src="https://github.com/qywMichelle.png?size=96" width="72" height="72" alt="qywMichelle"><br><strong>qywMichelle</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/wulinjuan"><img src="https://github.com/wulinjuan.png?size=96" width="72" height="72" alt="wulinjuan"><br><strong>wulinjuan</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/arctanxarc"><img src="https://github.com/arctanxarc.png?size=96" width="72" height="72" alt="arctanxarc"><br><strong>arctanxarc</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/mengyuyuan"><img src="https://github.com/mengyuyuan.png?size=96" width="72" height="72" alt="mengyuyuan"><br><strong>mengyuyuan</strong></a></td>
-    <td align="center" width="84"><a href="https://github.com/Dear47"><img src="https://github.com/Dear47.png?size=96" width="72" height="72" alt="Dear47"><br><strong>Dear47</strong></a></td>
-  </tr>
-</table>
-
-## ⚖️ 许可证
-
-[Apache 2.0](LICENSE)
-
-## 🌟 Star 趋势
-
-<p align="center">
-  <a href="https://star-history.com/#ZJU-REAL/Easel&Date">
-    <img src="https://api.star-history.com/svg?repos=ZJU-REAL/Easel&type=Date" width="720" alt="Easel Star History Chart">
-  </a>
-</p>
+欢迎通过 Issue 报告可复现问题，通过 PR 改善源码与文档；请使用脱敏示例，不提交 Key、Cookie、登录目录或私人聊天。参与方式见 [CONTRIBUTING](CONTRIBUTING.md)。

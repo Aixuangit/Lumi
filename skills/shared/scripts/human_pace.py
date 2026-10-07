@@ -12,7 +12,7 @@
     human_pace.pace("review", content_length)       # 复核停顿（按内容长度加权）
     human_pace.pause_before_commit(content_length)  # 填完后：复核 + 提交双停顿
 
-测试/联调时置 EASEL_PACE_SKIP=1 全局跳过等待（selftest 用它保持离线快跑）。
+测试/联调时置 LUMI_PACE_SKIP=1 全局跳过等待（selftest 用它保持离线快跑）。
 """
 from __future__ import annotations
 
@@ -40,8 +40,8 @@ def sample_ms(stage: str, content_length: int = 0, rng=random.random) -> int:
 
 
 def pace(stage: str, content_length: int = 0) -> None:
-    """等待一个该阶段的自然停顿。EASEL_PACE_SKIP=1 时跳过（测试）。"""
-    if os.environ.get("EASEL_PACE_SKIP") == "1":
+    """等待一个该阶段的自然停顿。LUMI_PACE_SKIP=1 时跳过（测试）。"""
+    if os.environ.get("LUMI_PACE_SKIP") == "1":
         return
     time.sleep(sample_ms(stage, content_length) / 1000.0)
 

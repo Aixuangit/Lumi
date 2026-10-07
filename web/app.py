@@ -1,4 +1,4 @@
-"""Easel Web — FastAPI 后端（含 SSE 流式输出）."""
+"""Lumi Web — FastAPI 后端（含 SSE 流式输出）."""
 from __future__ import annotations
 
 import asyncio
@@ -13,6 +13,7 @@ import json
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -25,10 +26,12 @@ from contextlib import asynccontextmanager
 import ipaddress
 from pathlib import Path
 
+import certifi
+
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
@@ -39,12 +42,23 @@ if str(PROJECT_ROOT) not in sys.path:
 if str(PROJECT_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
-from easel.gateway_endpoint import chat_completions_url, healthz_url, port_source
-from easel.openclaw_cmd import openclaw_base_cmd
-from easel.persona import load_profile_text, persona_prefix, chat_turn_message, profile_exists, _FILE_ORDER
-from easel.timeouts import TIMEOUT_CHAT, TIMEOUT_DIRECT, TIMEOUT_PRODUCE
+from lumi.publish_import import import_preview
+from lumi.xhs_qr import XhsQrBridge
+
+XHS_QR_BRIDGE = XhsQrBridge()
+from lumi.reference_store import ReferenceStore
+from lumi.reference_download import DownloadManager
+from lumi.reference_api import routes as reference_routes
+REFERENCE_STORE = ReferenceStore(Path(os.environ.get('LUMI_REFERENCE_DIR', str(PROJECT_ROOT / 'data' / 'references'))))
+REFERENCE_DOWNLOADS = DownloadManager(REFERENCE_STORE)
+
+
+from lumi.gateway_endpoint import chat_completions_url, healthz_url, port_source
+from lumi.openclaw_cmd import openclaw_base_cmd
+from lumi.persona import load_profile_text, persona_prefix, chat_turn_message, profile_exists, _FILE_ORDER
+from lumi.timeouts import TIMEOUT_CHAT, TIMEOUT_DIRECT, TIMEOUT_PRODUCE
 try:
-    from easel.gateway_questions import (
+    from lumi.gateway_questions import (
         GatewayClient, GatewayQuestionError, GatewayUnsupportedError,
         question_bridge_supported)
 except Exception:  # 兼容缺失依赖：问答题桥接降级为关闭
@@ -58,7 +72,7 @@ except Exception:  # 兼容缺失依赖：问答题桥接降级为关闭
 _QBRIDGE_WARNED: set[str] = set()
 # 进程级熔断：一旦确认桥接不可用（旧版本无 question RPC、或 connect 持续失败如
 # NOT_PAIRED/scope-upgrade），就彻底停掉桥接，后续每轮直接跳过——不再连接，也就不再
-# 每轮在网关上触发新的配对/权限申请。恢复需重启 easel web。
+# 每轮在网关上触发新的配对/权限申请。恢复需重启 lumi web。
 _QBRIDGE_DISABLED = False
 
 
@@ -74,36 +88,36 @@ OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 REACT_DIR = Path(__file__).resolve().parent / "frontend" / "dist"
-OPENCLAW_PROFILE = "easel"
+OPENCLAW_PROFILE = "lumi"
 # 对话传输层：http＝直连常驻 gateway 的 OpenAI 兼容端点，agent 在 gateway 进程里直接跑，
 # 省掉每轮 spawn `openclaw agent` 瘦客户端的冷启动（本机实测同一句话：CLI 7.1-7.6s/轮，
 # HTTP 4.1-4.5s/轮，差值就是客户端冷启动）；cli＝每轮 spawn 的老路径。
 #
 # 默认 http，但**只对新会话生效**：见 _resolve_transport。同一会话绝不中途换边——两条路径
 # 写的是不同的 transcript，换边等于静默清空整段对话记忆（实测拿 CLI 去续一个 HTTP 起的会话，
-# agent 直接答"无历史"）。设 EASEL_CHAT_TRANSPORT=cli 可整机回到老路径。
-CHAT_TRANSPORT = os.environ.get("EASEL_CHAT_TRANSPORT", "http").strip().lower()
+# agent 直接答"无历史"）。设 LUMI_CHAT_TRANSPORT=cli 可整机回到老路径。
+CHAT_TRANSPORT = os.environ.get("LUMI_CHAT_TRANSPORT", "http").strip().lower()
 # 这里曾有个 OPENCLAW_WORKSPACE 常量，写死的是 2026.6.x 布局（~/.openclaw/workspace-<profile>）。
 # 全仓无人引用，但留着迟早会被新代码拿去用，而 OpenClaw 的布局 2026.9.x 起已经变成
-# <state 目录>/workspace（issue #19）。要用 workspace 路径请走 easel.openclaw_workspace.workspace_dir()，
+# <state 目录>/workspace（issue #19）。要用 workspace 路径请走 lumi.openclaw_workspace.workspace_dir()，
 # 它直接问 openclaw 要运行时真值，不猜版本。
 # OpenClaw 会话历史（transcript）目录：<profile 配置目录>/agents/main/sessions/<session-id>.jsonl
-# 配置/状态目录统一走 easel.openclaw_workspace：支持 EASEL_OPENCLAW_STATE_DIR 覆盖（#62）。
-from easel.openclaw_workspace import config_path as _oc_config_path, state_dir as _oc_state_dir
+# 配置/状态目录统一走 lumi.openclaw_workspace：支持 LUMI_OPENCLAW_STATE_DIR 覆盖（#62）。
+from lumi.openclaw_workspace import config_path as _oc_config_path, state_dir as _oc_state_dir
 OPENCLAW_SESSIONS_DIR = _oc_state_dir() / "agents" / "main" / "sessions"
 
 # 思考档位（每轮 --thinking）。前后端已完整支持展示思考：后端把 thinking_delta 转成 SSE
 # `thinking` 事件，前端 MessageBubble 渲染「💭 思考过程」并在流式结束后持久保留。面板里有没有
 # 内容取决于网关——支持 extended-thinking 的网关会按档位回传思考流；不支持的（如内网 codewiz，
 # 实测 transcript 里 assistant 只有 text 块、thinking 恒为 0）面板留空，调高档位也不会有内容。
-# 默认 medium：让支持思考的部署直接显示较完整思考；EASEL_THINKING_LEVEL 可覆盖（low 提速 / high 更详尽）。
-THINKING_LEVEL = (os.environ.get("EASEL_THINKING_LEVEL", "").strip() or "medium")
+# 默认 medium：让支持思考的部署直接显示较完整思考；LUMI_THINKING_LEVEL 可覆盖（low 提速 / high 更详尽）。
+THINKING_LEVEL = (os.environ.get("LUMI_THINKING_LEVEL", "").strip() or "medium")
 
 # gateway 进程把原始事件流（token/thinking/收尾）写到的**单个共享文件**。
 # 关键：`openclaw agent` 只是瘦客户端，没有 --raw-stream 标志——只有常驻 gateway 按它自己
 # 的 OPENCLAW_RAW_STREAM/OPENCLAW_RAW_STREAM_PATH 写这个文件（见 scripts/gateway.sh）。
-# web 侧 tail 它做流式；默认值必须与 gateway.sh 里 EASEL_RAW_STREAM_PATH 的默认一致。
-SHARED_RAW_STREAM = Path(os.environ.get("EASEL_RAW_STREAM_PATH", "/tmp/easel-raw-stream.jsonl"))
+# web 侧 tail 它做流式；默认值必须与 gateway.sh 里 LUMI_RAW_STREAM_PATH 的默认一致。
+SHARED_RAW_STREAM = Path(os.environ.get("LUMI_RAW_STREAM_PATH", "/tmp/lumi-raw-stream.jsonl"))
 
 
 class _GatewayHttpProc:
@@ -191,7 +205,7 @@ def _heal_openclaw_session(sk: str) -> None:
         print(f"[session-heal] 跳过（{e}）", file=sys.stderr, flush=True)
 
 
-# 制作层/直接执行层/chat 超时统一走 easel/timeouts.py（CLI/Web/skill 三入口单一真相源）
+# 制作层/直接执行层/chat 超时统一走 lumi/timeouts.py（CLI/Web/skill 三入口单一真相源）
 
 SHARED_SCRIPTS = PROJECT_ROOT / "skills" / "shared" / "scripts"
 if str(SHARED_SCRIPTS) not in sys.path:
@@ -199,7 +213,7 @@ if str(SHARED_SCRIPTS) not in sys.path:
 
 from model_registry import model_group
 
-BROWSER_PROFILES = Path.home() / ".easel-browser-profiles"
+BROWSER_PROFILES = Path.home() / ".lumi-browser-profiles"
 LOGIN_DIR = OUTPUTS_DIR / "_login"
 PUBLISH_DIR = OUTPUTS_DIR / "_publish"   # 异步发布的状态/验证码文件（抖音发布可能触发短信墙）
 PROFILE_BUILD_DIR = OUTPUTS_DIR / "_profile_build"   # 异步画像构建的状态文件（避免长请求被代理超时）
@@ -214,6 +228,12 @@ LOGIN_PROCESSES: dict[str, subprocess.Popen] = {}
 WHOAMI_TTL = 600  # 秒
 _WHOAMI_CACHE: dict[str, tuple[float, dict]] = {}
 _WHOAMI_LOCK = threading.Lock()
+
+def _platform_command(platform: str, cmd: list[str]) -> list[str]:
+    if platform in ('xiaohongshu', 'douyin'):
+        return [sys.executable, '-m', 'lumi.platform_runner', platform, *cmd]
+    return cmd
+
 
 LOGIN_RUNNERS: dict[str, dict] = {
     "xiaohongshu": {"name": "小红书", "backend": "xhs", "profile": "XiaohongshuProfile"},
@@ -422,26 +442,34 @@ AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     """应用生命周期：关机时回收公众号扫码进程（替代已弃用的 on_event）。"""
-    yield
-    _stop_mp_login_on_shutdown()
+    REFERENCE_DOWNLOADS.start()
+    BRAND_MANAGER.start()
+    try:
+        yield
+    finally:
+        BRAND_MANAGER.stop()
+        REFERENCE_DOWNLOADS.stop()
+        await asyncio.to_thread(XHS_QR_BRIDGE.stop)
+        _stop_mp_login_on_shutdown()
 
 
-app = FastAPI(title="Easel", docs_url=None, redoc_url=None, lifespan=_lifespan)
+app = FastAPI(title="Lumi", docs_url=None, redoc_url=None, lifespan=_lifespan)
+app.include_router(reference_routes(REFERENCE_STORE, REFERENCE_DOWNLOADS))
 
 def _local_ports(env_port: str) -> set[str]:
-    """本机写守卫放行的端口集合：固定的 7860/7870/5173，加上 `--port`/EASEL_PORT
-    实际配置的端口——否则自定义端口跑 Easel 时，前端自己发的写请求（包括发消息
+    """本机写守卫放行的端口集合：固定的 7860/7870/5173，加上 `--port`/LUMI_PORT
+    实际配置的端口——否则自定义端口跑 Lumi 时，前端自己发的写请求（包括发消息
     的 /api/chat/stream）会被 local_write_guard 当跨站请求 403 掉。"""
     return {'7860', '7870', '5173', (env_port or '').strip() or '7860'}
 
 
-_LOCAL_PORTS = _local_ports(os.environ.get('EASEL_PORT', ''))
+_LOCAL_PORTS = _local_ports(os.environ.get('LUMI_PORT', ''))
 _LOCAL_ORIGINS = [f'http://{host}:{port}'
                   for host in ('127.0.0.1', 'localhost') for port in _LOCAL_PORTS]
-_LOCAL_ORIGINS += [o.strip() for o in os.environ.get('EASEL_EXTRA_ORIGINS', '').split(',') if o.strip()]
-_EXTRA_HOSTS = [h.strip() for h in os.environ.get('EASEL_EXTRA_HOSTS', '').split(',') if h.strip()]
+_LOCAL_ORIGINS += [o.strip() for o in os.environ.get('LUMI_EXTRA_ORIGINS', '').split(',') if o.strip()]
+_EXTRA_HOSTS = [h.strip() for h in os.environ.get('LUMI_EXTRA_HOSTS', '').split(',') if h.strip()]
 
-# VSCode/code-server 等远程开发环境常通过 VSCODE_PROXY_URI 这个反代域名访问 Easel
+# VSCode/code-server 等远程开发环境常通过 VSCODE_PROXY_URI 这个反代域名访问 Lumi
 # （真实连接仍是本机回环，代理在同一台机器上转发）；不识别这个域名会让通过代理
 # 打开的页面从第一个请求起就被下面的 TrustedHostMiddleware/CORS 拒绝——收紧前
 # allow_origins=["*"] 时这条路是通的，别让这次收紧顺带堵死它。
@@ -494,18 +522,21 @@ async def local_write_guard(request: Request, call_next):
     不受信任的网络（公共 WiFi、无防火墙的公网主机）上。
     """
     origin = request.headers.get('origin')
-    if request.url.path == '/api/clipper' and origin and re.fullmatch(r'chrome-extension://[a-p]{32}', origin):
-        headers = {
-            'Access-Control-Allow-Origin': origin,
-            'Access-Control-Allow-Methods': 'POST',
-            'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-            'Vary': 'Origin',
-        }
-        if request.method == 'OPTIONS':
-            return JSONResponse({}, headers=headers)
-        response = await call_next(request)
-        response.headers.update(headers)
-        return response
+    extension = request.headers.get('x-lumi-extension', '')
+    extension_origin = origin or (f'chrome-extension://{extension}' if re.fullmatch('[a-p]{32}', extension) else '')
+    if request.url.path in ('/api/clipper', '/api/clipper/status') or request.url.path.startswith('/api/clipper/captures/'):
+        if not _loopback_peer(request):return JSONResponse({'detail':'采集接口首版仅允许回环连接'},status_code=403)
+        if not REFERENCE_STORE.paired_origin(extension_origin):
+            return JSONResponse({'detail': '插件未配对或已撤销，请到资料库重新配对'}, status_code=403)
+        headers = {'Access-Control-Allow-Origin': extension_origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+                   'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Lumi-Extension', 'Vary': 'Origin'}
+        if request.method == 'OPTIONS': return JSONResponse({}, headers=headers)
+        token = request.headers.get('authorization', '').removeprefix('Bearer ')
+        if not REFERENCE_STORE.authenticated(extension_origin, token):
+            return JSONResponse({'detail': '采集凭证无效，请重新配对'}, status_code=401, headers=headers)
+        response = await call_next(request); response.headers.update(headers); return response
+    if extension_origin.startswith('chrome-extension://') or (request.headers.get('authorization') and REFERENCE_STORE.is_pair_token(request.headers['authorization'].removeprefix('Bearer '))):
+        return JSONResponse({'detail': '采集凭证仅允许使用采集接口'}, status_code=403)
     if request.method not in ('GET', 'HEAD', 'OPTIONS'):
         allowed = origin in _LOCAL_ORIGINS if origin else _loopback_peer(request)
         if not allowed:
@@ -622,9 +653,9 @@ def clean_agent_output(raw: str) -> str:
 def _proxy_env() -> dict[str, str]:
     """返回带外网代理的环境变量（保护内网直连）。"""
     env = os.environ.copy()
-    env.setdefault('EASEL_ROOT', str(PROJECT_ROOT))
-    env.setdefault('http_proxy', os.environ.get('EASEL_PROXY', ''))
-    env.setdefault('https_proxy', os.environ.get('EASEL_PROXY', ''))
+    env.setdefault('LUMI_ROOT', str(PROJECT_ROOT))
+    env.setdefault('http_proxy', os.environ.get('LUMI_PROXY', ''))
+    env.setdefault('https_proxy', os.environ.get('LUMI_PROXY', ''))
     env.setdefault('no_proxy', 'localhost,127.0.0.1,10.*,*.xiaohongshu.com,*.devops.xiaohongshu.com,*.douyin.com,*.kuaishou.com,*.zhihu.com,*.bilibili.com,*.weixin.qq.com,*.qq.com')
     return env
 
@@ -634,7 +665,7 @@ def _publish_env() -> dict[str, str]:
     发布页由 web 自己回流 _schedule.json，脚本再记一次会重复。对话页 Agent 直跑
     脚本时不经过这里，flag 未设 → 脚本自动记录（见 calendar_ops.record_publish）。"""
     env = _proxy_env()
-    env['EASEL_CALENDAR_AUTORECORD'] = '0'
+    env['LUMI_CALENDAR_AUTORECORD'] = '0'
     return env
 
 
@@ -664,7 +695,7 @@ def _wechat_env() -> dict[str, str]:
 
 
 def _persona_prefix(persona: str | None) -> str:
-    """把画像作为消息前缀内联（复用 easel.persona，与 CLI/skill 同源）。"""
+    """把画像作为消息前缀内联（复用 lumi.persona，与 CLI/skill 同源）。"""
     return persona_prefix(persona)
 
 
@@ -682,6 +713,88 @@ def _read_env() -> dict[str, str]:
         if key.isidentifier() or key.replace('-', '_').isidentifier():
             result[key] = val.strip()
     return result
+
+
+# Brand studio shares configured providers, but never invokes the tool-enabled chat agent.
+from lumi.brand_studio import BrandStore, BrandManager, brand_routes
+from lumi.brand_models import BrandTextModels
+
+def _brand_env():
+    return {**os.environ, **{k: v.strip("\"'") for k, v in _read_env().items()}}
+
+def _brand_persona(name):
+    path = (PROFILES_DIR / name).resolve()
+    if path.parent != PROFILES_DIR.resolve() or name.startswith('_'):
+        raise HTTPException(400, '画像路径无效')
+    return load_profile_text(name)
+
+BRAND_STORE = BrandStore(Path(os.environ.get('LUMI_BRAND_DIR', str(PROJECT_ROOT / 'data' / 'brands'))), REFERENCE_STORE, OUTPUTS_DIR)
+BRAND_TEXT_MODELS = BrandTextModels(_oc_config_path, _brand_env)
+BRAND_MANAGER = BrandManager(BRAND_STORE, PROJECT_ROOT, _brand_env, BRAND_TEXT_MODELS)
+app.include_router(brand_routes(BRAND_STORE, BRAND_MANAGER, _brand_persona, BRAND_TEXT_MODELS.choices))
+
+from lumi.brand_workspace import BrandWorkspace, request_brand
+BRAND_WORKSPACE = BrandWorkspace(BRAND_STORE)
+BRAND_STORE.workspace = BRAND_WORKSPACE
+
+
+@app.middleware("http")
+async def brand_workspace_context(request: Request, call_next):
+    from starlette.responses import JSONResponse
+    value = request.headers.get('x-lumi-brand') or request.query_params.get('brandId')
+    BRAND_STORE.outputs = OUTPUTS_DIR.resolve()
+    token = request_brand.set(value)
+    try:
+        if value:
+            BRAND_WORKSPACE.resolve(value)
+        return await call_next(request)
+    except HTTPException as exc:
+        return JSONResponse({'detail': exc.detail}, status_code=exc.status_code)
+    finally:
+        request_brand.reset(token)
+
+
+@app.get('/api/brand-workspace')
+def api_brand_workspace():
+    try:
+        BRAND_WORKSPACE.migrate()
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, '历史数据迁移未完成，原数据已保留，请修复数据后重试') from exc
+    return {'defaultBrandId': BRAND_WORKSPACE.default_brand(), 'migrationVersion': 1,
+            'brands': BRAND_STORE.brands()}
+
+
+@app.post('/api/brand-workspace/sessions')
+async def api_workspace_sessions(request: Request):
+    try:
+        data = await request.json()
+    except ValueError:
+        raise HTTPException(400, '请求须为有效 JSON') from None
+    if not isinstance(data, dict) or not isinstance(data.get('sessions'), list) or len(data['sessions']) > 10000 or any(not isinstance(i, dict) or not isinstance(i.get('id'), str) for i in data['sessions']):
+        raise HTTPException(400, '会话绑定列表格式无效')
+    results = []
+    for item in data['sessions']:
+        results.append(BRAND_WORKSPACE.session(item['id'], item.get('brandId')))
+    return results
+
+
+@app.get('/api/brand-workspace/sessions/{id}')
+def api_workspace_session(id: str):
+    return BRAND_WORKSPACE.session(id)
+
+
+@app.post('/api/brand-workspace/sessions/{id}/start')
+def api_workspace_session_start(id: str):
+    return BRAND_WORKSPACE.session(id, write=True, snapshot=True)
+
+
+@app.put('/api/brands/{id}/archive')
+async def api_brand_archive(id: str, request: Request):
+    data = await request.json()
+    if type(data.get('archived')) is not bool:
+        raise HTTPException(400, '归档状态无效')
+    return BRAND_WORKSPACE.archive(id, data.get('version'), data['archived'], _RUNNING_CHAT)
+
 
 
 def _is_set(val: str | None) -> bool:
@@ -743,7 +856,7 @@ def _guard_env_values(updates: dict[str, str]) -> None:
 def _is_local_gateway_base(url: str) -> bool:
     """这个供应商当前是不是挂在本地模型网关上。
 
-    网关模式下 openclaw.json 里存的 baseUrl 是 127.0.0.1:8890，真实上游在 easel-models.yaml，
+    网关模式下 openclaw.json 里存的 baseUrl 是 127.0.0.1:8890，真实上游在 lumi-models.yaml，
     面板显示/回传的是上游地址 —— 两边天生不相等。凡是拿「baseUrl 变了」当判据的逻辑都得先问过这里，
     否则网关用户每次保存都被判成「换了地址」。
     """
@@ -753,7 +866,7 @@ def _is_local_gateway_base(url: str) -> bool:
 # 设置面板里「改了 Base URL 就必须重填 Key」要比对的 .env 键位（槽位 → (base 键, key 键)）。
 _SLOT_ENV_KEYS = {
     'openai': ('OPENAI_BASE_URL', 'OPENAI_API_KEY'),
-    'relay': ('EASEL_LLM_BASE_URL', 'EASEL_LLM_API_KEY'),
+    'relay': ('LUMI_LLM_BASE_URL', 'LUMI_LLM_API_KEY'),
     'anthropic': ('ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY'),
     'siliconflow': ('SILICONFLOW_BASE_URL', 'SILICONFLOW_API_KEY'),
 }
@@ -816,7 +929,7 @@ def _write_env(updates: dict[str, str]) -> None:
     if appended:
         if out and out[-1].strip() != '':
             out.append('')
-        out.append('# ---- Easel API keys (added via Web) ----')
+        out.append('# ---- Lumi API keys (added via Web) ----')
         out.extend(appended)
     tmp = ENV_FILE.with_suffix('.env.tmp')
     tmp.write_text('\n'.join(out) + '\n', encoding='utf-8')
@@ -864,7 +977,13 @@ def run_agent_sync(msg: str, timeout: int = TIMEOUT_DIRECT, session_id: str | No
         return '⏳ 这个会话正在另一个窗口运行，请稍候再试'
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT), timeout=timeout + 30, env=_proxy_env())
-        return clean_agent_output(r.stdout or '') or '（无输出）'
+        output = clean_agent_output(r.stdout or '')
+        if r.returncode != 0:
+            diagnostic = clean_agent_output(r.stderr or '') or output
+            if 'ECONNREFUSED' in diagnostic or 'Gateway not reachable' in diagnostic:
+                return '❌ Lumi 网关未连接，请先启动网关（bash scripts/gateway.sh start），再重新执行。'
+            return f'❌ Agent 执行失败（退出码 {r.returncode}）：{diagnostic[-1500:] or "未返回错误详情"}'
+        return output or '❌ Agent 执行结束，但没有返回正文，请重试或检查网关日志。'
     except subprocess.TimeoutExpired:
         return '⏱️ 请求超时'
     except Exception as e:
@@ -875,8 +994,8 @@ def run_agent_sync(msg: str, timeout: int = TIMEOUT_DIRECT, session_id: str | No
 
 def check_gateway() -> bool:
     try:
-        # 端口不能写死：Easel 用 --profile easel，OpenClaw 对非默认 profile 会走
-        # 20000 + fnv1a32(profile) % 40000（easel → 37289），见 easel/gateway_endpoint.py。
+        # 端口不能写死：Lumi 用 --profile lumi，OpenClaw 对非默认 profile 会走
+        # 20000 + fnv1a32(profile) % 40000（lumi → 49236），见 lumi/gateway_endpoint.py。
         with urllib.request.urlopen(healthz_url(), timeout=3) as response:
             return response.status == 200
     except (OSError, urllib.error.URLError):
@@ -910,7 +1029,7 @@ def _build_output_node(path: Path, rel: str) -> dict:
     if path.is_dir():
         children = []
         for c in sorted(path.iterdir()):
-            if c.name.startswith('.'):   # 嵌套层只跳隐藏文件；_base.mp4 等以 _ 开头的产物要保留
+            if c.is_symlink() or c.name.startswith('.'):   # 嵌套层只跳隐藏文件；_base.mp4 等以 _ 开头的产物要保留
                 continue
             children.append(_build_output_node(c, f'{rel}/{c.name}'))
         mtime = max((x['mtime'] for x in children), default=int(path.stat().st_mtime))
@@ -923,12 +1042,12 @@ def _build_output_node(path: Path, rel: str) -> dict:
 
 
 def _read_project_meta(proj: Path) -> dict:
-    """读项目目录的 .easel.json 展示头，附封面/成品的解析路径供前端富展示。
+    """读项目目录的 .lumi.json 展示头，附封面/成品的解析路径供前端富展示。
 
     只取展示相关字段（不含编排 steps）。cover 解析优先级：
     展示头声明的 cover → 首个成品媒体 → 目录内首张图/视频（兜底）。
     """
-    mf = proj / ".easel.json"
+    mf = proj / ".lumi.json"
     if not mf.is_file():
         return {}
     try:
@@ -936,7 +1055,7 @@ def _read_project_meta(proj: Path) -> dict:
     except Exception:
         return {}
     meta = {k: data.get(k) for k in
-            ("title", "summary", "platform", "kind", "status", "tags", "deliverables")
+            ("brandId", "title", "summary", "platform", "kind", "status", "tags", "deliverables")
             if data.get(k) not in (None, "", [])}
     if not meta:
         return {}
@@ -962,7 +1081,7 @@ def _read_project_meta(proj: Path) -> dict:
     return meta
 
 
-def get_output_tree() -> list[dict]:
+def get_output_tree(brand_id: str | None = None) -> list[dict]:
     if not OUTPUTS_DIR.is_dir():
         return []
     items = []
@@ -971,9 +1090,14 @@ def get_output_tree() -> list[dict]:
         # 以及根目录散文件（按新规约产物必在项目目录内，根散文件=系统状态/残渣）。
         if e.name.startswith('.') or e.name.startswith('_'):
             continue
-        if not e.is_dir() or e.name in SYSTEM_TOPLEVEL_DIRS:
+        if e.is_symlink() or not e.is_dir() or e.name in SYSTEM_TOPLEVEL_DIRS:
+            continue
+        owner = BRAND_WORKSPACE.output_owner(e.name)
+        if owner != BRAND_WORKSPACE.resolve(brand_id):
             continue
         node = _build_output_node(e, e.name)
+        node["brandId"] = owner
+        node['name'] = re.sub(r'^[a-f0-9]{32}-', '', node['name'])
         meta = _read_project_meta(e)
         if meta:
             node['meta'] = meta
@@ -1000,6 +1124,13 @@ async def index():
     if react_index.is_file():
         return FileResponse(react_index, media_type="text/html", headers=no_cache)
     return FileResponse(STATIC_DIR / "index.html", media_type="text/html", headers=no_cache)
+
+
+@app.get("/app", include_in_schema=False)
+@app.get("/app/{legacy_path:path}", include_in_schema=False)
+async def legacy_workbench_redirect(legacy_path: str = ""):
+    """Keep bookmarks from the retired user workbench opening the local app."""
+    return RedirectResponse(url="/", status_code=307)
 
 
 @app.get("/onepage")
@@ -1318,8 +1449,8 @@ def _model_channels() -> dict:
             "baseUrl": ab or "官方", "keyMasked": _mask_key(ak),
             "role": "备", "result": "已配置" if ak else "缺 key",
         })
-    lb = (env.get("EASEL_LLM_BASE_URL") or "").strip()
-    lk = (env.get("EASEL_LLM_API_KEY") or "").strip()
+    lb = (env.get("LUMI_LLM_BASE_URL") or "").strip()
+    lk = (env.get("LUMI_LLM_API_KEY") or "").strip()
     if lb or lk:
         chat_rows.append({
             "slot": "relay", "order": len(chat_rows) + 1, "name": "relay", "sub": "中转站",
@@ -1436,7 +1567,7 @@ def _write_env_direct(updates: dict[str, str]) -> None:
     if appended:
         if out and out[-1].strip() != '':
             out.append('')
-        out.append('# ---- Easel 模型配置（Web 设置面板写入）----')
+        out.append('# ---- Lumi 模型配置（Web 设置面板写入）----')
         out.extend(appended)
     tmp = ENV_FILE.with_suffix('.env.tmp')
     tmp.write_text('\n'.join(out) + '\n', encoding='utf-8')
@@ -1458,7 +1589,7 @@ def _openclaw_provider_creds() -> dict[str, tuple[str, str]]:
 
 
 def _sync_openclaw_chat(provider_updates: dict[str, dict], keep_custom: set[str], primary_ref: str) -> str:
-    """同步 chat 供应商到 ~/.openclaw-easel/openclaw.json：更新/新增 + 删除多余自定义 + 主模型。
+    """同步 chat 供应商到 ~/.openclaw-lumi/openclaw.json：更新/新增 + 删除多余自定义 + 主模型。
 
     provider_updates: {pkey: {"model","base","key"}}；keep_custom: 保留的自定义键；primary_ref: 目标主模型（空=不改）。
     只有确有差异才落盘（改前备份 .bak-web）。
@@ -1479,7 +1610,7 @@ def _sync_openclaw_chat(provider_updates: dict[str, dict], keep_custom: set[str]
             base, key, model = vals.get('base', ''), vals.get('key', ''), vals.get('model', '')
             if base and prov.get('baseUrl') != base:
                 if _is_local_gateway_base(prov.get('baseUrl')):
-                    pass  # 本地模型网关模式：保留网关地址（真实上游在 easel-models.yaml），勿改回直连
+                    pass  # 本地模型网关模式：保留网关地址（真实上游在 lumi-models.yaml），勿改回直连
                 else:
                     prov['baseUrl'] = base
                     changed = True
@@ -1652,11 +1783,11 @@ async def api_settings_models_save(req: ModelSaveRequest):
                 pkey = 'openai'
         elif slot == 'relay':
             if base:
-                updates['EASEL_LLM_BASE_URL'] = base
+                updates['LUMI_LLM_BASE_URL'] = base
             if model:
                 updates['CLAUDE_MODEL'] = model
             if key:
-                updates['EASEL_LLM_API_KEY'] = key
+                updates['LUMI_LLM_API_KEY'] = key
             if is_chat:
                 pkey = 'relay'
         elif slot == 'anthropic':
@@ -1728,13 +1859,13 @@ async def api_local_agents():
     OpenClaw 底座有对应的 CLI 后端，直接复用 CLI 自己的登录态。返回值同时如实
     标出哪些 CLI 暂无底座后端（installed 但 supported=false），不假装支持。
     """
-    from easel.local_agents import summarize_local_agents
+    from lumi.local_agents import summarize_local_agents
     return summarize_local_agents()
 
 
 @app.post("/api/settings/local-agents/enable")
 async def api_local_agent_enable(req: LocalAgentEnableRequest):
-    """把一个本机 CLI agent（目前支持 claude-code / gemini-cli）接入 Easel。
+    """把一个本机 CLI agent（目前支持 claude-code / gemini-cli）接入 Lumi。
 
     实现是把对应 provider 写进 openclaw.json（复用 _sync_anthropic_provider 的
     原子写套路）。CLI 登录态本身由 openclaw 的 auth store 管理 —— 这里只负责
@@ -1744,7 +1875,7 @@ async def api_local_agent_enable(req: LocalAgentEnableRequest):
     req.model 可选：从插件模型目录里选一个（前端下拉列表），不传用各家默认。
     传了但不在目录里 → 400 拒绝，绝不静默写入一个不存在的模型引用。
     """
-    from easel.local_agents import detect_local_agents, catalog_for_provider
+    from lumi.local_agents import detect_local_agents, catalog_for_provider
     agents = {a["id"]: a for a in detect_local_agents()}
     agent = agents.get(req.id)
     if not agent:
@@ -1856,7 +1987,7 @@ class ModelsFetchRequest(BaseModel):
 # slot → (base 键, key 键)；与 _SLOT_ENV_KEYS 同源，外加自定义供应商。
 _FETCH_KEY_BY_SLOT = {
     'openai': ('OPENAI_BASE_URL', 'OPENAI_API_KEY'),
-    'relay': ('EASEL_LLM_BASE_URL', 'EASEL_LLM_API_KEY'),
+    'relay': ('LUMI_LLM_BASE_URL', 'LUMI_LLM_API_KEY'),
     'anthropic': ('ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY'),
     'siliconflow': ('SILICONFLOW_BASE_URL', 'SILICONFLOW_API_KEY'),
 }
@@ -1943,7 +2074,7 @@ async def api_models_selftest(req: SelftestRequest):
         for base, key, is_anthropic in (
             (env.get("ANTHROPIC_BASE_URL", ""), env.get("ANTHROPIC_API_KEY", ""), True),
             (env.get("OPENAI_BASE_URL", ""), env.get("OPENAI_API_KEY", ""), False),
-            (env.get("EASEL_LLM_BASE_URL", ""), env.get("EASEL_LLM_API_KEY", ""), False),
+            (env.get("LUMI_LLM_BASE_URL", ""), env.get("LUMI_LLM_API_KEY", ""), False),
         ):
             if base.strip() and key.strip():
                 targets.append((base.strip().rstrip("/"), key.strip(), is_anthropic))
@@ -2002,12 +2133,85 @@ class AttachmentRef(BaseModel):
     path: str
 
 
+def _chat_model_choices() -> dict:
+    """Expose model references only, never provider credentials."""
+    from lumi.local_agents import detect_local_agents
+    try:
+        config = json.loads(_oc_config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        config = {}
+    defaults = config.get("agents", {}).get("defaults", {})
+    primary = defaults.get("model", {}).get("primary", "")
+    choices = {}
+
+    def add(ref, label):
+        if ref and isinstance(ref, str):
+            choices[ref] = {"id": ref, "label": "lumi 1.0 Altra" if ref == primary else label}
+
+    add(primary, primary)
+    for provider, data in config.get("models", {}).get("providers", {}).items():
+        if not isinstance(data, dict) or not data.get("apiKey"):
+            continue
+        for model in data.get("models", []):
+            if isinstance(model, dict) and model.get("id"):
+                add(f"{provider}/{model['id']}", model.get("name") or model['id'])
+    for agent in detect_local_agents():
+        provider = agent.get("openclawProvider")
+        if agent.get("installed") and provider and (agent.get("configured") or primary.startswith(f"{provider}/")):
+            for model in agent.get("models", []):
+                add(f"{provider}/{model['id']}", model.get("name") or model['id'])
+    allowed = defaults.get("models")
+    if isinstance(allowed, dict) and allowed:
+        choices = {ref: row for ref, row in choices.items() if ref in allowed or ref == primary}
+    return {"models": list(choices.values()), "defaultModel": primary}
+
+
+@app.get("/api/chat/models")
+async def api_chat_models():
+    return await asyncio.to_thread(_chat_model_choices)
+
+
+class ChatModelRequest(BaseModel):
+    sessionId: str = Field(min_length=1, max_length=256, pattern=r"^[a-zA-Z0-9_-]+$")
+    model: str = Field(min_length=1, max_length=256)
+
+
+@app.post("/api/chat/model")
+async def api_chat_model(req: ChatModelRequest):
+    BRAND_WORKSPACE.session(req.sessionId, write=True)
+    choices = await asyncio.to_thread(_chat_model_choices)
+    if req.model not in {row["id"] for row in choices["models"]}:
+        raise HTTPException(400, "模型未接入或不可用，请在设置中配置")
+    lock = _session_lock(req.sessionId)
+    if lock.locked() or req.sessionId in _RUNNING_CHAT:
+        raise HTTPException(409, "请等待当前回答完成后切换模型")
+    if GatewayClient is None:
+        raise HTTPException(503, "模型通道暂不可用")
+
+    def apply():
+        client = GatewayClient()
+        try:
+            client.connect()
+            client.set_session_model(f"agent:main:{req.sessionId}", req.model)
+        finally:
+            client.close()
+
+    async with lock:
+        try:
+            await asyncio.to_thread(apply)
+        except Exception:
+            raise HTTPException(502, "模型切换失败，请检查网关连接或模型配置") from None
+    return {"ok": True, "model": req.model}
+
+
 class ChatRequest(BaseModel):
+    brandId: str | None = None
     message: str
     persona: str | None = None
     sessionId: str | None = None
     turnId: str | None = None
     attachments: list[AttachmentRef] = Field(default_factory=list)
+    referenceSnapshotIds: list[str] = Field(default_factory=list, max_length=10)
 
 
 def _attachment_scope(session_id: str) -> str:
@@ -2059,7 +2263,8 @@ def _attachment_context(req: ChatRequest) -> str:
 
 
 def _chat_message(req: ChatRequest) -> str:
-    context = _attachment_context(req)
+    context = _attachment_context(req) + REFERENCE_STORE.context(req.sessionId, req.referenceSnapshotIds)
+    context += BRAND_WORKSPACE.context(req.sessionId, req.brandId) if req.sessionId else ''
     message = req.message.strip()
     if context:
         message = f"{message}\n\n{context}" if message else context
@@ -2088,12 +2293,12 @@ def _session_lock(sk: str) -> asyncio.Lock:
 # 默认 idleHours:24）后该绑定过期，下一条消息会新起一个空 transcript → 历史全丢（用户「关页两天
 # 后再问就忘了」）。同一天内没事，隔天就断。解法：我们自己钉死 --session-id（对同一 web 会话恒定），
 # 让 OpenClaw 每轮都续同一个 transcript 文件，绕开 key→绑定的过期/轮换逻辑。
-_EASEL_SESSION_NS = uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")  # 固定命名空间（uuid5 确定性）
+_LUMI_SESSION_NS = uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")  # 固定命名空间（uuid5 确定性）
 
 
 def _openclaw_session_id(sk: str) -> str:
     """web sessionId → 稳定的 OpenClaw session-id（transcript）。同 sk 永远同 id，无需落盘映射。"""
-    return str(uuid.uuid5(_EASEL_SESSION_NS, sk))
+    return str(uuid.uuid5(_LUMI_SESSION_NS, sk))
 
 
 def _session_flock_path(sk: str) -> Path:
@@ -2304,6 +2509,7 @@ _STOPPED_CHAT: set = set()
 
 @app.get("/api/chat/last/{session_id}")
 async def api_chat_last(session_id: str, turn_id: str | None = None):
+    BRAND_WORKSPACE.session(session_id)
     """取某会话最近一轮的完整结果（SSE 断线后前端据此取回，避免丢结果）。"""
     f = _turn_file(f"web:{session_id}")
     if not f.is_file():
@@ -2319,6 +2525,12 @@ async def api_chat_last(session_id: str, turn_id: str | None = None):
 
 @app.get("/api/chat/jobs/{turn_id}/stream")
 async def api_chat_job_stream(turn_id: str, after: int = 0):
+    with BRAND_STORE.db() as db:
+        task = db.execute("SELECT brand FROM workspace_tasks WHERE id=?", (turn_id,)).fetchone()
+    if task:
+        BRAND_WORKSPACE.check(task[0])
+    elif request_brand.get() and request_brand.get() != BRAND_WORKSPACE.default_brand():
+        raise HTTPException(403, "历史任务属于默认品牌")
     """Replay missed events, then tail this turn until its terminal event arrives."""
     # A stale browser-side pendingTurnId must fail promptly instead of receiving
     # heartbeats forever. The frontend can then recover from the final snapshot.
@@ -2366,7 +2578,11 @@ async def api_chat_stream(req: ChatRequest):
     token delta 转成 SSE `token`、thinking delta 转成 `thinking`。stdout 仅留作错误/兜底。
     """
     # 每轮末尾追加「先查技能库」提醒，抗长对话指令衰减（对用户不可见）
+    req.sessionId = req.sessionId or f"web-{uuid.uuid4().hex}"
     message = _chat_message(req)
+    workspace_owner = BRAND_WORKSPACE.session(req.sessionId)["brandId"]
+    workspace_turn = req.turnId or uuid.uuid4().hex
+    BRAND_WORKSPACE.task(workspace_turn, workspace_owner, "queued")
 
     # supervisor（跑 openclaw run）与 forward（转发 SSE 给浏览器）之间的事件通道。
     # 关键：run 跑在独立后台任务里，客户端断开只结束 forward，不取消 supervisor →
@@ -2378,7 +2594,7 @@ async def api_chat_stream(req: ChatRequest):
     async def supervisor():
         sk = req.sessionId or f"web-{int(time.time() * 1000)}"
         pk = f"web:{sk}"                 # 落盘 key（与 /api/chat/last 一致）
-        turn_id = req.turnId or uuid.uuid4().hex
+        turn_id = workspace_turn
         event_seq = 0
         full_text: list[str] = []        # 累积完整回答，供断线取回
         timed_out = False                # 只有真·超时才 terminate 进程；断线绝不杀
@@ -2477,7 +2693,7 @@ async def api_chat_stream(req: ChatRequest):
                 if not got_text and not saw_done:
                     to_client("error", "❌ 网关流异常结束：没有收到任何内容（检查 "
                                        "gateway.http.endpoints.chatCompletions 是否开启，"
-                                       "或设 EASEL_CHAT_TRANSPORT=cli 回退）")
+                                       "或设 LUMI_CHAT_TRANSPORT=cli 回退）")
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001
@@ -2510,7 +2726,7 @@ async def api_chat_stream(req: ChatRequest):
         # question.* RPC（仅 2026.9.x 有），2026.6.11 上桥接不可用 → skill 改用
         # 「文字问答跨轮等待」拿短信验证码，而不是空等卡片超时。
         _cards_ok = question_bridge_supported is not None and question_bridge_supported()
-        env["EASEL_ASKUSER_CARDS"] = "1" if _cards_ok else "0"
+        env["LUMI_ASKUSER_CARDS"] = "1" if _cards_ok else "0"
 
         # 会话级串行：同一会话若已有请求在跑，先提示排队，等它结束再开
         # （否则两个 openclaw 进程并发写同一 session 文件 → 崩溃 rc=1 / 会话串味）。
@@ -2594,7 +2810,7 @@ async def api_chat_stream(req: ChatRequest):
             proc._task = loop.create_task(_run_gateway_turn(proc))
 
         # ---- ask_user 问答题桥接：轮询 gateway 的 pending question，推给前端渲染 ----
-        # 背景：OpenClaw 的 ask_user 注册到 gateway 进程内，Easel 前端不消费 question RPC → 选项不可见。
+        # 背景：OpenClaw 的 ask_user 注册到 gateway 进程内，Lumi 前端不消费 question RPC → 选项不可见。
         # 这里在 agent 运行期间每 2s 轮询一次，把新出现的 pending question 以 SSE `question` 事件推送，
         # 前端渲染选项卡片；用户点击后经 /api/chat/question/answer 调 question.resolve 完成回答。
         if GatewayClient is not None and not _QBRIDGE_DISABLED:
@@ -2890,6 +3106,7 @@ async def api_chat_stream(req: ChatRequest):
     _BG_TASKS.add(task)
 
     def _bg_done(t):
+        BRAND_WORKSPACE.task(workspace_turn, workspace_owner, "done")
         _BG_TASKS.discard(t)
         try:
             exc = t.exception()   # 取出异常避免「never retrieved」告警
@@ -3005,6 +3222,8 @@ async def api_chat_stop(req: StopRequest):
     """用户显式停止当前会话正在跑的对话 agent：终止进程 → supervisor 收尾释放会话锁 →
     下一句立刻能发（不再卡「上一条还在跑」）。仅此显式入口会杀进程；客户端断线不经此路径。"""
     sk = (req.sessionId or "").strip()
+    if sk:
+        BRAND_WORKSPACE.session(sk)
     proc = _RUNNING_CHAT.get(sk) if sk else None
     if proc is not None and proc.poll() is None:
         _STOPPED_CHAT.add(sk)          # 标记为用户停止，供 supervisor 正常收尾（不报「被中断」）
@@ -3031,11 +3250,18 @@ async def api_chat_stop(req: StopRequest):
 @app.post("/api/chat")
 async def api_chat(req: ChatRequest):
     """非流式对话（备选）。"""
+    req.sessionId = req.sessionId or f"web-{uuid.uuid4().hex}"
     # 每轮末尾追加「先查技能库」提醒，抗长对话指令衰减（对用户不可见）
     message = _chat_message(req)
     loop = asyncio.get_event_loop()
     # chat 可能中途触发制作层长任务 → 用 TIMEOUT_CHAT，与流式 /api/chat/stream 一致（勿用 300s）
-    result = await loop.run_in_executor(None, run_agent_sync, message, TIMEOUT_CHAT, req.sessionId)
+    task_id = f'sync-{uuid.uuid4().hex}'
+    owner = BRAND_WORKSPACE.session(req.sessionId)['brandId']
+    BRAND_WORKSPACE.begin_task(task_id, owner)
+    try:
+        result = await loop.run_in_executor(None, run_agent_sync, message, TIMEOUT_CHAT, req.sessionId)
+    finally:
+        BRAND_WORKSPACE.task(task_id, owner, 'done')
     return {"response": result}
 
 
@@ -3051,10 +3277,17 @@ async def api_skill(req: SkillRequest):
     if skill_full is None:
         raise HTTPException(404, f"SKILL '{req.skill}' 不存在")
     message = f"{_persona_prefix(req.persona)}请执行 /{skill_full}，内容如下：\n\n{req.input}"
+    skill_session = f'skill-{uuid.uuid4().hex}'
+    message += BRAND_WORKSPACE.context(skill_session)
     # 统一给足超时：制作类 SKILL（生视频/多镜合成）可能跑很久，取安全上界
     timeout = TIMEOUT_PRODUCE
     loop = asyncio.get_event_loop()
-    result = await loop.run_in_executor(None, run_agent_sync, message, timeout)
+    owner = BRAND_WORKSPACE.session(skill_session)['brandId']
+    BRAND_WORKSPACE.begin_task(skill_session, owner)
+    try:
+        result = await loop.run_in_executor(None, run_agent_sync, message, timeout)
+    finally:
+        BRAND_WORKSPACE.task(skill_session, owner, 'done')
     return {"response": result}
 
 
@@ -3070,6 +3303,7 @@ def api_outputs():
 async def api_output(path: str):
     """文本产物内容。二进制/媒体返回 isBinary=true，前端改用 /api/media。"""
     full = _safe_output_path(path)
+    BRAND_WORKSPACE.output(path)
     kind = _file_kind(full.name)
     if kind not in ("text",):
         return {"path": path, "content": "", "kind": kind, "isBinary": True}
@@ -3083,6 +3317,7 @@ async def api_output(path: str):
 async def api_media(path: str):
     """原样输出媒体文件（图片/视频/音频/HTML/PDF），供 <img>/<video>/iframe/下载。"""
     full = _safe_output_path(path)
+    BRAND_WORKSPACE.output(path)
     # HTML 预览会在本地被就地重新生成（如 gzh-design 重排/内联图片），必须禁缓存，
     # 否则浏览器/代理按启发式缓存旧版 → 内容库 iframe 打开的是过期预览（复制粘贴带旧图 URL）。
     headers = ({"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"}
@@ -3146,6 +3381,7 @@ def _is_protected(full: Path) -> bool:
 async def api_output_delete(path: str):
     """删除内容库里的单个文件或整个项目目录。系统数据（_login/_analytics/日历/发布记录）受保护。"""
     full = _safe_output_target(path)
+    BRAND_WORKSPACE.output(path, write=True)
     if _is_protected(full):
         raise HTTPException(403, '系统数据受保护，不可从内容库删除')
     is_dir = full.is_dir()
@@ -3165,6 +3401,7 @@ async def api_upload(
     sessionId: str = Form(...),
 ):
     """Store chat attachments in a session-scoped inbox and return opaque refs."""
+    BRAND_WORKSPACE.session(sessionId, write=True)
     scope = _attachment_scope(sessionId)
     batch = time.strftime('%Y%m%d-') + uuid.uuid4().hex[:6]
     dest = OUTPUTS_DIR / "_inbox" / scope / batch
@@ -3200,6 +3437,7 @@ async def api_upload_local(
 ):
     """超过上传上限的文件复制通道：1MB 分块流式落盘（不整读进内存）、无大小上限；
     产出与 /api/upload 同构的附件引用（id/name/path），附件校验与清单链路零改动。"""
+    BRAND_WORKSPACE.session(sessionId, write=True)
     scope = _attachment_scope(sessionId)
     batch = time.strftime('%Y%m%d-') + uuid.uuid4().hex[:6]
     dest = OUTPUTS_DIR / "_inbox" / scope / batch
@@ -3356,7 +3594,7 @@ async def api_login_start(platform: str):
         _WHOAMI_CACHE.pop(platform, None)
     log_path = LOGIN_DIR / f'{platform}.log'
     log_file = log_path.open('a', encoding='utf-8')
-    proc = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT), env=_proxy_env(),
+    proc = subprocess.Popen(_platform_command(platform, cmd), cwd=str(PROJECT_ROOT), env=_proxy_env(),
                             stdout=log_file, stderr=subprocess.STDOUT)
     log_file.close()
     LOGIN_PROCESSES[platform] = proc
@@ -3490,7 +3728,7 @@ def _stop_mp_login_on_shutdown() -> None:
 @app.post("/api/accounts/{platform}/mp-login")
 async def api_mp_login_start(platform: str):
     """启动「公众号后台」扫码登录（数据中心取数用，管理员级会话，独立于 AppID 凭证）。
-    默认直连起 Playwright 出二维码；受限网络可设 EASEL_PROXY / https_proxy 走正向代理。"""
+    默认直连起 Playwright 出二维码；受限网络可设 LUMI_PROXY / https_proxy 走正向代理。"""
     cfg = LOGIN_RUNNERS.get(platform)
     if not cfg or cfg.get("backend") != "wechat-oa":
         raise HTTPException(404, "该平台不使用公众号后台登录")
@@ -3504,7 +3742,7 @@ async def api_mp_login_start(platform: str):
             f.unlink()
         except OSError:
             pass
-    wx_proxy = os.environ.get("EASEL_PROXY") or os.environ.get("https_proxy") or ""
+    wx_proxy = os.environ.get("LUMI_PROXY") or os.environ.get("https_proxy") or ""
     cmd = [sys.executable, str(SHARED_SCRIPTS / "weixin_mp_stats.py"), "login",
            "--proxy", wx_proxy, "--qr-out", str(LOGIN_DIR / "wechat-oa-mp.png"),
            "--status-file", str(LOGIN_DIR / "wechat-oa-mp.json"), "--timeout", "240"]
@@ -3560,7 +3798,7 @@ async def api_account_whoami(platform: str):
         cmd = [sys.executable, str(SHARED_SCRIPTS / 'web_publisher.py'), 'whoami',
                '--platform', cfg['wp']]
     try:
-        proc = await asyncio.to_thread(subprocess.run, cmd, cwd=str(PROJECT_ROOT), env=_proxy_env(),
+        proc = await asyncio.to_thread(subprocess.run, _platform_command(platform, cmd), cwd=str(PROJECT_ROOT), env=_proxy_env(),
                                        capture_output=True, text=True, timeout=150)
     except subprocess.TimeoutExpired:
         raise HTTPException(504, '校验超时（浏览器起不来或网络慢）')
@@ -3632,29 +3870,37 @@ async def api_logout(platform: str):
         with _WHOAMI_LOCK:
             _WHOAMI_CACHE.pop(platform, None)
         return {'ok': True, 'deleted': deleted}
-    prof_name = cfg.get('profile')
-    if prof_name:
-        pdir = (BROWSER_PROFILES / prof_name).resolve()
-        if BROWSER_PROFILES.resolve() in pdir.parents and pdir.is_dir():
-            shutil.rmtree(pdir, ignore_errors=True)
-            deleted.append(prof_name)
-    if cfg['backend'] == 'biliup':
-        ck = PROJECT_ROOT / 'cookies.json'
-        if ck.is_file():
-            ck.unlink()
-            deleted.append('cookies.json')
-    for suffix in ('.json', '.png', '-me.png', '.code'):
-        f = LOGIN_DIR / f'{platform}{suffix}'
-        try:
-            if f.is_file():
-                f.unlink()
-                deleted.append(f.name)
-        except OSError:
-            pass
-    with _WHOAMI_LOCK:
-        _WHOAMI_CACHE.pop(platform, None)
-    return {'ok': True, 'deleted': deleted}
-
+    lease = None
+    if platform in ('xiaohongshu','douyin'):
+        from lumi.platform_runner import platform_lock
+        lease=platform_lock(platform,timeout=0)
+        try:lease.__enter__()
+        except TimeoutError:raise HTTPException(409,'平台浏览器正在登录、发布或下载，请完成或取消后再退出登录') from None
+    try:
+        prof_name = cfg.get('profile')
+        if prof_name:
+            pdir = (BROWSER_PROFILES / prof_name).resolve()
+            if BROWSER_PROFILES.resolve() in pdir.parents and pdir.is_dir():
+                shutil.rmtree(pdir, ignore_errors=True)
+                deleted.append(prof_name)
+        if cfg['backend'] == 'biliup':
+            ck = PROJECT_ROOT / 'cookies.json'
+            if ck.is_file():
+                ck.unlink()
+                deleted.append('cookies.json')
+        for suffix in ('.json', '.png', '-me.png', '.code'):
+            f = LOGIN_DIR / f'{platform}{suffix}'
+            try:
+                if f.is_file():
+                    f.unlink()
+                    deleted.append(f.name)
+            except OSError:
+                pass
+        with _WHOAMI_LOCK:
+            _WHOAMI_CACHE.pop(platform, None)
+        return {'ok': True, 'deleted': deleted}
+    finally:
+        if lease:lease.__exit__(None,None,None)
 
 # 归因层：可抓创作数据的平台（多数走 Playwright 登录态；bilibili 用 biliup cookies 不起浏览器、
 # wechat-oa 走 mp 后台会话 Playwright 拦截数据 XHR）
@@ -3683,8 +3929,8 @@ async def api_analytics(platform: str):
     elif platform == "wechat-oa":
         # 公众号数据走「后台网页端」(mp.weixin.qq.com 管理员会话 + Playwright 拦截数据 XHR)：
         # 开发者 datacube 接口需认证+群发+接口权限，多数号取不到；后台端有登录态即可看到发表记录/数据。
-        # 需先扫码登录 mp 后台（weixin_mp_stats.py login）；默认直连，受限网络才需 EASEL_PROXY/https_proxy。
-        wx_proxy = os.environ.get("EASEL_PROXY") or os.environ.get("https_proxy") or ""
+        # 需先扫码登录 mp 后台（weixin_mp_stats.py login）；默认直连，受限网络才需 LUMI_PROXY/https_proxy。
+        wx_proxy = os.environ.get("LUMI_PROXY") or os.environ.get("https_proxy") or ""
         cmd = [sys.executable, str(SHARED_SCRIPTS / "weixin_mp_stats.py"), "stats",
                "--proxy", wx_proxy, "--count", "20"]
     else:
@@ -3692,7 +3938,7 @@ async def api_analytics(platform: str):
         cmd = [sys.executable, str(SHARED_SCRIPTS / "account_stats.py"), "fetch", "--platform", platform]
     ana_env = _proxy_env()
     try:
-        proc = await asyncio.to_thread(subprocess.run, cmd, cwd=str(PROJECT_ROOT), env=ana_env,
+        proc = await asyncio.to_thread(subprocess.run, _platform_command(platform, cmd), cwd=str(PROJECT_ROOT), env=ana_env,
                                        capture_output=True, text=True, timeout=180)
     except subprocess.TimeoutExpired:
         raise HTTPException(504, "抓取超时（浏览器起不来或网络慢）")
@@ -3712,10 +3958,33 @@ VIDEO_ONLY_PUBLISH = {"douyin", "weixin-channels", "bilibili"}   # 只能发视�
 
 
 class PublishRequest(BaseModel):
+    brandId: str | None = None
     title: str = ''
     body: str = ''
     media: list[str] = []
     tags: str = ''
+
+
+@app.get("/api/publish/import-preview")
+def api_publish_import_preview(project: str, document: str = '', mediaGroup: str = ''):
+    BRAND_WORKSPACE.output(project)
+    return import_preview(OUTPUTS_DIR, project, document, mediaGroup)
+
+
+@app.post("/api/publish/xiaohongshu/qr")
+async def api_xhs_qr(req: PublishRequest):
+    # The normal desktop write guard still applies; no login or Agent call.
+    owner = BRAND_WORKSPACE.resolve(req.brandId, write=True)
+    for rel in req.media:
+        if BRAND_WORKSPACE.output_owner(rel) not in (None, owner):
+            raise HTTPException(403, '发布素材属于其他品牌')
+    paths = [_safe_output_path(rel) for rel in req.media]
+    try:
+        return await asyncio.to_thread(XHS_QR_BRIDGE.create, req.title, req.body, req.tags, paths)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(500, '无法创建素材快照，请检查文件和磁盘空间') from exc
 
 
 def _write_publish_status(status_file: Path, state: str, message: str = '') -> None:
@@ -3742,13 +4011,13 @@ def _read_publish_status(platform: str) -> dict:
 
 
 def _run_publish_bg(platform: str, cmd: list, title: str, body: str, cfg: dict,
-                    status_file: Path, code_file: Path) -> None:
+                    status_file: Path, code_file: Path, brand_id: str) -> None:
     """后台线程跑发布脚本（脚本自身把 starting/sms_required/verifying/success/error 写进 status_file）。
     结束后兜底补写终态 + 记 _publish.log + 成功则回流排期。"""
     ok = False
     out = err = ''
     try:
-        proc = subprocess.run(cmd, cwd=str(PROJECT_ROOT), env=_publish_env(),
+        proc = subprocess.run(_platform_command(platform, cmd), cwd=str(PROJECT_ROOT), env=_publish_env(),
                               capture_output=True, text=True, timeout=900)
         ok = proc.returncode == 0
         out, err = proc.stdout or '', proc.stderr or ''
@@ -3772,27 +4041,31 @@ def _run_publish_bg(platform: str, cmd: list, title: str, body: str, cfg: dict,
         pass
     if ok:
         try:
-            items = _read_schedule()
-            items.append({'id': uuid.uuid4().hex[:12], 'title': title,
+            with BRAND_WORKSPACE.data_lock(SCHEDULE_FILE):
+                items = _read_schedule()
+                items.append({'id': uuid.uuid4().hex[:12], 'brandId': brand_id, 'title': title,
                           'date': time.strftime('%Y-%m-%d'), 'platform': cfg['name'],
                           'time': time.strftime('%H:%M'), 'status': 'published', 'note': body[:200],
                           'kind': 'content', 'source': 'publish-page'})
-            _write_schedule(items)
+                _write_schedule(items)
         except Exception:
             pass
 
+    BRAND_WORKSPACE.task('publish-'+platform, brand_id, 'done')
 
 def _start_async_publish(platform: str, cmd: list, title: str, body: str, cfg: dict,
                          status_file: Path, code_file: Path) -> dict:
     """启动异步发布：清旧码/状态 → 起后台线程 → 立即返回。前端轮询 /api/publish/{p}/status，
     遇 sms_required 弹输入框、提交到 /api/publish/{p}/sms。"""
+    brand_id = BRAND_WORKSPACE.resolve(write=True)
+    BRAND_WORKSPACE.begin_task('publish-'+platform, brand_id)
     try:
         code_file.unlink()
     except OSError:
         pass
     _write_publish_status(status_file, 'starting', '发布中…（若触发风控会要求短信验证）')
     threading.Thread(target=_run_publish_bg,
-                     args=(platform, cmd, title, body, cfg, status_file, code_file),
+                     args=(platform, cmd, title, body, cfg, status_file, code_file, brand_id),
                      daemon=True).start()
     # 关键：**不返回 ok:true**——这只是「已启动」的应答，真正结果要靠轮询 /status。
     # 若这里给 ok:true，旧前端会把它当「已发布」立刻显示成功（假成功 bug，真机踩过）。
@@ -3801,6 +4074,7 @@ def _start_async_publish(platform: str, cmd: list, title: str, body: str, cfg: d
 
 @app.get("/api/publish/{platform}/status")
 async def api_publish_status(platform: str):
+    BRAND_WORKSPACE.check_task("publish-"+platform)
     """轮询异步发布状态：starting/sms_required/verifying/success/error。"""
     if platform not in LOGIN_RUNNERS:
         raise HTTPException(404, '未知平台')
@@ -3809,6 +4083,7 @@ async def api_publish_status(platform: str):
 
 @app.post("/api/publish/{platform}/sms")
 async def api_publish_sms(platform: str, req: SmsCodeRequest):
+    BRAND_WORKSPACE.check_task("publish-"+platform)
     """发布触发短信墙时回填验证码（写发布 runner 轮询的一次性验证码文件）。"""
     if platform not in LOGIN_RUNNERS:
         raise HTTPException(404, '未知平台')
@@ -3831,9 +4106,12 @@ async def api_publish(platform: str, req: PublishRequest):
         raise HTTPException(400, f"{cfg['name']} 暂不支持一键发布")
     if not req.title.strip() and not req.body.strip():
         raise HTTPException(400, '标题/正文不能为空')
+    owner = BRAND_WORKSPACE.resolve(req.brandId, write=True)
     imgs, vids = [], []
     for rel in req.media or []:
         full = _safe_output_path(rel)
+        if BRAND_WORKSPACE.output_owner(rel) not in (None, owner):
+            raise HTTPException(403, "发布素材属于其他品牌")
         ext = full.suffix.lower()
         if ext in VIDEO_EXTS:
             vids.append(str(full))
@@ -3895,7 +4173,7 @@ async def api_publish(platform: str, req: PublishRequest):
                               capture_output=True, text=True, timeout=60)
         if conv.returncode != 0 or not html_path.is_file():
             raise HTTPException(500, f"排版失败：{(conv.stderr or conv.stdout or '')[-200:]}")
-        wx_proxy = os.environ.get('EASEL_PROXY') or os.environ.get('https_proxy') or ''
+        wx_proxy = os.environ.get('LUMI_PROXY') or os.environ.get('https_proxy') or ''
         cmd = [py, str(SHARED_SCRIPTS / 'weixin_mp_stats.py'), 'publish', '--proxy', wx_proxy,
                '--html', str(html_path), '--cover', cover, '--title', title,
                '--digest', (req.body or '').strip()[:100], '--author', '']
@@ -3908,11 +4186,14 @@ async def api_publish(platform: str, req: PublishRequest):
             cmd += ['--media', media]
     # 公众号走后台会话（Playwright，脚本自带 --proxy，默认直连）；其余平台走 _publish_env
     pub_env = _proxy_env() if platform == 'wechat-oa' else _publish_env()
+    BRAND_WORKSPACE.begin_task('publish-'+platform, owner)
     try:
-        proc = await asyncio.to_thread(subprocess.run, cmd, cwd=str(PROJECT_ROOT), env=pub_env,
+        proc = await asyncio.to_thread(subprocess.run, _platform_command(platform, cmd), cwd=str(PROJECT_ROOT), env=pub_env,
                                        capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
         raise HTTPException(504, '发布超时（媒体处理慢或流程卡住）')
+    finally:
+        BRAND_WORKSPACE.task('publish-'+platform, owner, 'done')
     ok = proc.returncode == 0
     tail = (proc.stderr or proc.stdout or '').strip().splitlines()
     detail = '\n'.join(tail[-8:])
@@ -3926,12 +4207,13 @@ async def api_publish(platform: str, req: PublishRequest):
         pass
     if ok:
         try:
-            items = _read_schedule()
-            items.append({'id': uuid.uuid4().hex[:12], 'title': title,
+            with BRAND_WORKSPACE.data_lock(SCHEDULE_FILE):
+                items = _read_schedule()
+                items.append({'id': uuid.uuid4().hex[:12], 'brandId': owner, 'title': title,
                           'date': time.strftime('%Y-%m-%d'), 'platform': cfg['name'],
                           'time': time.strftime('%H:%M'), 'status': 'published',
                           'note': req.body[:200], 'kind': 'content', 'source': 'publish-page'})
-            _write_schedule(items)
+                _write_schedule(items)
         except Exception:
             pass
     return {'ok': ok, 'message': '发布成功' if ok else '发布失败（见 detail）', 'detail': detail}
@@ -4070,6 +4352,7 @@ def _write_baseline_profile(name: str, form: dict) -> None:
 
 @app.delete("/api/session/{session_key}")
 async def api_delete_session(session_key: str):
+    BRAND_WORKSPACE.session(session_key.removeprefix("agent:main:"), write=True)
     """删除 OpenClaw 本地的 session 记录。"""
     sessions_file = _oc_state_dir() / 'agents' / 'main' / 'sessions' / 'sessions.json'
     if not sessions_file.is_file():
@@ -4084,13 +4367,13 @@ async def api_delete_session(session_key: str):
     return {'deleted': False, 'reason': 'session not found'}
 
 
-TREND_SOURCES: dict[str, tuple[str, str | None]] = {
-    "weibo": ("https://60s.viki.moe/v2/weibo", "https://v2.xxapi.cn/api/weibohot"),
-    "douyin": ("https://60s.viki.moe/v2/douyin", "https://v2.xxapi.cn/api/douyinhot"),
-    "zhihu": ("https://60s.viki.moe/v2/zhihu", None),
-    "bilibili": ("https://60s.viki.moe/v2/bili", "https://v2.xxapi.cn/api/bilibilihot"),
-    "baidu": ("https://60s.viki.moe/v2/baidu/hot", "https://v2.xxapi.cn/api/baiduhot"),
-    "toutiao": ("https://60s.viki.moe/v2/toutiao", None),
+TREND_SOURCES: dict[str, tuple[str, ...]] = {
+    "weibo": ("https://v2.xxapi.cn/api/weibohot", "https://60s.crystelf.top/v2/weibo", "https://60s.viki.moe/v2/weibo"),
+    "douyin": ("https://v2.xxapi.cn/api/douyinhot", "https://60s.crystelf.top/v2/douyin", "https://60s.viki.moe/v2/douyin"),
+    "zhihu": ("https://60s.crystelf.top/v2/zhihu", "https://60s.7se.cn/v2/zhihu", "https://60s.viki.moe/v2/zhihu"),
+    "bilibili": ("https://v2.xxapi.cn/api/bilibilihot", "https://60s.crystelf.top/v2/bili", "https://60s.viki.moe/v2/bili"),
+    "baidu": ("https://v2.xxapi.cn/api/baiduhot", "https://60s.crystelf.top/v2/baidu/hot", "https://60s.viki.moe/v2/baidu/hot"),
+    "toutiao": ("https://60s.crystelf.top/v2/toutiao", "https://60s.7se.cn/v2/toutiao", "https://60s.viki.moe/v2/toutiao"),
 }
 TREND_LABELS = {
     "weibo": "微博",
@@ -4104,12 +4387,16 @@ _TREND_CACHE: dict[str, tuple[float, list]] = {}
 
 
 def _http_get_json(url: str, timeout: int = 8):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Easel"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Lumi"})
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    with urllib.request.urlopen(req, timeout=timeout, context=context) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
 def _parse_hot(obj: dict) -> list[dict]:
+    if not isinstance(obj, dict):
+        return []
     data = obj.get("data")
     if isinstance(data, dict):
         data = data.get("data") or data.get("list") or []
@@ -4123,48 +4410,62 @@ def _parse_hot(obj: dict) -> list[dict]:
                 continue
             out.append({
                 "title": str(title),
-                "hot": str(it.get("hot") or it.get("hot_value") or it.get("num") or ""),
+                "hot": str(it.get("hot") or it.get("hot_value") or it.get("hot_score") or it.get("num") or ""),
                 "url": it.get("url") or it.get("link") or it.get("mobil_url") or "",
             })
     return out
 
 
 def _fetch_platform(pf: str) -> list[dict]:
-    primary, backup = TREND_SOURCES.get(pf, (None, None))
-    for url in (primary, backup):
-        if not url:
-            continue
+    failure = "热榜接口未返回有效数据，请稍后重试。"
+    for url in TREND_SOURCES.get(pf, ()):
         try:
             items = _parse_hot(_http_get_json(url))
             if items:
                 return items
+        except urllib.error.HTTPError as exc:
+            failure = f"热榜数据源请求失败（HTTP {exc.code}），请稍后重试。"
+        except urllib.error.URLError as exc:
+            failure = ("HTTPS 证书校验失败，请检查服务证书配置。" if isinstance(exc.reason, ssl.SSLCertVerificationError)
+                       else "无法连接热榜数据源，请检查网络或代理后重试。")
         except Exception:
-            continue
-    return []
+            failure = "热榜数据源响应异常，请稍后重试。"
+    raise RuntimeError(failure)
 
 
 @app.get("/api/trends")
 async def api_trends(platforms: str = "weibo,douyin,zhihu", limit: int = 12):
     pfs = [p.strip() for p in platforms.split(",") if p.strip() in TREND_SOURCES]
-    now = time.time()
     loop = asyncio.get_event_loop()
-    result = []
-    for pf in pfs:
+
+    async def load_platform(pf):
+        now = time.time()
+        error = ""
         c = _TREND_CACHE.get(pf)
         if c and now - c[0] < 300:
             items = c[1]
         else:
-            items = await loop.run_in_executor(None, _fetch_platform, pf)
+            try:
+                items = await loop.run_in_executor(None, _fetch_platform, pf)
+            except RuntimeError as exc:
+                items = []
+                error = str(exc)
             if items:
-                _TREND_CACHE[pf] = (now, items)
+                _TREND_CACHE[pf] = (time.time(), items)
             elif c:
                 items = c[1]
-        result.append({
+        cached = _TREND_CACHE.get(pf)
+        return {
             "platform": pf,
             "label": TREND_LABELS.get(pf, pf),
             "items": items[:max(1, min(limit, 30))],
-        })
-    return {"trends": result, "updated": int(now)}
+            "error": error,
+            "stale": bool(error and items),
+            "updated": int(cached[0]) if cached else 0,
+        }
+
+    result = await asyncio.gather(*(load_platform(pf) for pf in dict.fromkeys(pfs)))
+    return {"trends": result, "updated": max((g["updated"] for g in result), default=0)}
 
 
 SCHEDULE_FILE = OUTPUTS_DIR / "_schedule.json"
@@ -4183,13 +4484,22 @@ def _read_schedule() -> list[dict]:
 
 
 def _write_schedule(items: list[dict]) -> None:
-    OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = SCHEDULE_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(SCHEDULE_FILE)
+    BRAND_WORKSPACE.atomic_json(SCHEDULE_FILE, items)
+
+
+def workspace_file_mutation(path):
+    from functools import wraps
+    def decorate(fn):
+        @wraps(fn)
+        async def wrapped(*args, **kwargs):
+            with BRAND_WORKSPACE.data_lock(OUTPUTS_DIR / path.name):
+                return await fn(*args, **kwargs)
+        return wrapped
+    return decorate
 
 
 class ScheduleItem(BaseModel):
+    brandId: str | None = None
     title: str
     date: str
     platform: str = ""
@@ -4205,16 +4515,19 @@ class ScheduleItem(BaseModel):
 
 @app.get("/api/schedule")
 async def api_schedule_list():
-    return _read_schedule()
+    return [item for item in _read_schedule() if item.get("brandId", BRAND_WORKSPACE.default_brand()) == BRAND_WORKSPACE.resolve()]
 
 
 @app.post("/api/schedule")
+@workspace_file_mutation(SCHEDULE_FILE)
 async def api_schedule_create(req: ScheduleItem):
+    owner = BRAND_WORKSPACE.resolve(req.brandId, write=True)
     items = _read_schedule()
     kind = req.kind if req.kind in SCHEDULE_KINDS else "content"
     st = req.status if req.status in SCHEDULE_STATUSES else "idea"
     item = {
         "id": uuid.uuid4().hex[:12],
+        "brandId": owner,
         "title": req.title.strip() or ("未命名活动" if kind == "event" else "未命名"),
         "date": req.date,
         "platform": req.platform,
@@ -4233,10 +4546,14 @@ async def api_schedule_create(req: ScheduleItem):
 
 
 @app.put("/api/schedule/{sid}")
+@workspace_file_mutation(SCHEDULE_FILE)
 async def api_schedule_update(sid: str, req: ScheduleItem):
     items = _read_schedule()
     for it in items:
         if it.get("id") == sid:
+            owner = BRAND_WORKSPACE.check(it.get("brandId") or BRAND_WORKSPACE.default_brand(), write=True)
+            if req.brandId and req.brandId != owner:
+                raise HTTPException(409, "不能改绑品牌")
             kind = req.kind if req.kind in SCHEDULE_KINDS else it.get("kind", "content")
             it.update({
                 "title": req.title.strip() or it.get("title", "未命名"),
@@ -4256,8 +4573,12 @@ async def api_schedule_update(sid: str, req: ScheduleItem):
 
 
 @app.delete("/api/schedule/{sid}")
+@workspace_file_mutation(SCHEDULE_FILE)
 async def api_schedule_delete(sid: str):
     items = _read_schedule()
+    for it in items:
+        if it.get("id") == sid:
+            BRAND_WORKSPACE.check(it.get("brandId") or BRAND_WORKSPACE.default_brand(), write=True)
     new = [it for it in items if it.get("id") != sid]
     if len(new) == len(items):
         raise HTTPException(404, "排期不存在")
@@ -4270,7 +4591,7 @@ async def api_schedule_context(days: int = 14):
     """规划摘要（发布节奏/断更缺口 + 待发排期 + 临近节点 + 建议）——薄封装 calendar_ops，
     前端页头「近期节点/建议」与 Agent 读回共用同一逻辑。失败返回空摘要不抛错。"""
     cmd = [sys.executable, str(SHARED_SCRIPTS / "calendar_ops.py"),
-           "--data", str(SCHEDULE_FILE), "context", "--days", str(max(1, min(days, 90)))]
+           "--data", str(SCHEDULE_FILE), "--brand-id", BRAND_WORKSPACE.resolve(), "context", "--days", str(max(1, min(days, 90)))]
     try:
         proc = subprocess.run(cmd, cwd=str(PROJECT_ROOT), env=_proxy_env(),
                               capture_output=True, text=True, timeout=20)
@@ -4294,13 +4615,11 @@ def _read_ideas() -> list[dict]:
 
 
 def _write_ideas(items: list[dict]) -> None:
-    OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = IDEAS_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(IDEAS_FILE)
+    BRAND_WORKSPACE.atomic_json(IDEAS_FILE, items)
 
 
 class IdeaItem(BaseModel):
+    brandId: str | None = None
     title: str
     note: str = ""
     source: str = ""
@@ -4309,15 +4628,18 @@ class IdeaItem(BaseModel):
 
 @app.get("/api/ideas")
 async def api_ideas_list():
-    return _read_ideas()
+    return [item for item in _read_ideas() if item.get("brandId", BRAND_WORKSPACE.default_brand()) == BRAND_WORKSPACE.resolve()]
 
 
 @app.post("/api/ideas")
+@workspace_file_mutation(IDEAS_FILE)
 async def api_ideas_create(req: IdeaItem):
+    owner = BRAND_WORKSPACE.resolve(req.brandId, write=True)
     items = _read_ideas()
     st = req.status if req.status in IDEA_STATUSES else "pending"
     item = {
         "id": uuid.uuid4().hex[:12],
+        "brandId": owner,
         "title": req.title.strip() or "未命名选题",
         "note": req.note,
         "source": req.source,
@@ -4330,10 +4652,14 @@ async def api_ideas_create(req: IdeaItem):
 
 
 @app.put("/api/ideas/{iid}")
+@workspace_file_mutation(IDEAS_FILE)
 async def api_ideas_update(iid: str, req: IdeaItem):
     items = _read_ideas()
     for it in items:
         if it.get("id") == iid:
+            owner = BRAND_WORKSPACE.check(it.get("brandId") or BRAND_WORKSPACE.default_brand(), write=True)
+            if req.brandId and req.brandId != owner:
+                raise HTTPException(409, "不能改绑品牌")
             it.update({
                 "title": req.title.strip() or it.get("title", "未命名选题"),
                 "note": req.note,
@@ -4346,8 +4672,12 @@ async def api_ideas_update(iid: str, req: IdeaItem):
 
 
 @app.delete("/api/ideas/{iid}")
+@workspace_file_mutation(IDEAS_FILE)
 async def api_ideas_delete(iid: str):
     items = _read_ideas()
+    for it in items:
+        if it.get("id") == iid:
+            BRAND_WORKSPACE.check(it.get("brandId") or BRAND_WORKSPACE.default_brand(), write=True)
     new = [it for it in items if it.get("id") != iid]
     if len(new) == len(items):
         raise HTTPException(404, "选题不存在")
@@ -4357,13 +4687,13 @@ async def api_ideas_delete(iid: str):
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.environ.get("EASEL_PORT", "7860"))
+    port = int(os.environ.get("LUMI_PORT", "7860"))
     proxy_url = os.environ.get("VSCODE_PROXY_URI", "").replace("{{port}}", str(port))
-    print("\n  ✦ Easel Web")
+    print("\n  ✦ Lumi Web")
     print(f"  http://localhost:{port}")
     if proxy_url:
         print(f"  {proxy_url}")
     print()
-    # 监听 0.0.0.0（非仅回环）是为了兼容 Docker/远程容器端口转发访问 Easel 的场景；
+    # 监听 0.0.0.0（非仅回环）是为了兼容 Docker/远程容器端口转发访问 Lumi 的场景；
     # local_write_guard/TrustedHostMiddleware 只挡浏览器发起的跨站请求，见其注释里的局限说明。
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning")

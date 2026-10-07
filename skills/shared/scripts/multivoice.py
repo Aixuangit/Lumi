@@ -78,7 +78,7 @@ def _shared_script(name: str) -> str:
     sib = Path(__file__).resolve().parent / name
     if sib.is_file():
         return str(sib)
-    root = os.environ.get("EASEL_ROOT")
+    root = os.environ.get("LUMI_ROOT")
     if root and (Path(root) / "skills" / "shared" / "scripts" / name).is_file():
         return str(Path(root) / "skills" / "shared" / "scripts" / name)
     return str(sib)  # best effort

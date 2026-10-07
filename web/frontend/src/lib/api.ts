@@ -1,3 +1,4 @@
+import { getWorkspaceBrand, workspaceUrl } from './workspace';
 function getBasePath(): string {
   const path = window.location.pathname;
   const cleaned = path.replace(/\/index\.html$/, '').replace(/\/$/, '');
@@ -6,20 +7,21 @@ function getBasePath(): string {
 
 const BASE = getBasePath();
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+export async function request<T>(url: string, options?: RequestInit, brandId: string | null = getWorkspaceBrand()): Promise<T> {
   // 全部是动态应用接口（登录态/数据等），禁止浏览器 HTTP 缓存——否则 /api/accounts 等可能被启发式
   // 缓存住旧响应（曾表现为“扫码登录后卡片仍显示未登录”）。调用方可用 options.cache 覆盖。
-  const res = await fetch(`${BASE}${url}`, { cache: 'no-store', ...options });
+  const res = await fetch(`${BASE}${brandId===null || url.includes("brandId=")?url:workspaceUrl(url,brandId)}`, { cache: 'no-store', ...options });
   if (!res.ok) {
     // 优先显示后端返回的实质错误信息（FastAPI 的 {detail}），而不是无意义的 "API error: 400"
-    let detail = '';
+    let detail: unknown = '';
     try {
       const j = await res.json();
       detail = (j && (j.detail || j.message)) || '';
     } catch {
       /* 响应体不是 JSON，忽略 */
     }
-    throw new Error(detail || `请求失败（${res.status} ${res.statusText}）`);
+    const error = new Error(typeof detail === 'string' ? detail || `请求失败（${res.status}）` : (detail as {message?:string}).message || `请求失败（${res.status}）`) as Error & {status:number; detail:unknown};
+    error.status=res.status;error.detail=detail;throw error;
   }
   return res.json() as Promise<T>;
 }
@@ -82,8 +84,9 @@ export interface SkillDetail {
 
 export type FileKind = 'text' | 'image' | 'video' | 'audio' | 'binary';
 
-/** 顶层项目目录的 .easel.json 展示头（供内容库富展示）。 */
+/** 顶层项目目录的 .lumi.json 展示头（供内容库富展示）。 */
 export interface OutputMeta {
+  brandId?: string;
   title?: string;
   summary?: string;
   platform?: string;
@@ -97,6 +100,7 @@ export interface OutputMeta {
 
 /** 产物树节点：文件或目录（目录带 children，可无限嵌套点开）。 */
 export interface OutputNode {
+  brandId?:string;
   name: string;
   type: 'dir' | 'file';
   path: string;              // outputs 下的相对路径，如 "short-drama/监控诡影/episodes/ep01"
@@ -170,13 +174,14 @@ export function deletePersona(name: string): Promise<{ ok: boolean; deleted: str
 
 // ---- 热点雷达 ----
 export interface TrendItem { title: string; hot: string; url: string; }
-export interface TrendGroup { platform: string; label: string; items: TrendItem[]; }
+export interface TrendGroup { platform: string; label: string; items: TrendItem[]; error?: string; stale?: boolean; updated?: number; }
 export function fetchTrends(platforms: string, limit = 12): Promise<{ trends: TrendGroup[]; updated: number }> {
   return request(`/api/trends?platforms=${encodeURIComponent(platforms)}&limit=${limit}`);
 }
 
 // ---- 内容排期 ----
 export interface ScheduleItem {
+  brandId?:string;
   id: string; title: string; date: string; platform: string;
   time: string; status: string; note: string;
   kind?: string;          // content（内容/发布）| event（平台活动/节日/特殊日期）
@@ -215,6 +220,7 @@ export function deleteSchedule(id: string): Promise<{ ok: boolean }> {
 
 // ---- 选题库 ----
 export interface Idea {
+  brandId?:string;
   id: string; title: string; note: string; source: string; status: string; created: number;
 }
 export type IdeaInput = { title: string; note?: string; source?: string; status?: string };
@@ -287,7 +293,7 @@ export function fetchOutputContent(path: string): Promise<OutputContent> {
 
 /** 媒体文件（图片/视频/音频/HTML/PDF）的原样 URL，用于 <img>/<video>/iframe/下载。 */
 export function mediaUrl(path: string): string {
-  return `${BASE}/api/media/${path.split('/').map(encodeURIComponent).join('/')}`;
+  return `${BASE}${workspaceUrl(`/api/media/${path.split('/').map(encodeURIComponent).join('/')}`)}`;
 }
 
 /** 删除内容库里的文件或整个项目目录（系统数据受保护，后端会拒）。 */
@@ -456,9 +462,10 @@ export interface PublishResult {
  * 抖音返回 {async:true}，需轮询 publishStatus；其他平台同步返回结果。 */
 export function publishNow(
   platform: string,
-  payload: { title: string; body: string; media: string[]; tags?: string },
+  payload: { title: string; body: string; media: string[]; tags?: string; brandId?:string },
+  brandId=getWorkspaceBrand(),
 ): Promise<PublishResult> {
-  return request<PublishResult>(`/api/publish/${encodeURIComponent(platform)}`, {
+  return request<PublishResult>(workspaceUrl(`/api/publish/${encodeURIComponent(platform)}`,brandId), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -472,13 +479,13 @@ export interface PublishStatus {
 }
 
 /** 轮询异步发布状态（抖音）。 */
-export function publishStatus(platform: string): Promise<PublishStatus> {
-  return request<PublishStatus>(`/api/publish/${encodeURIComponent(platform)}/status`);
+export function publishStatus(platform: string,brandId=getWorkspaceBrand()): Promise<PublishStatus> {
+  return request<PublishStatus>(workspaceUrl(`/api/publish/${encodeURIComponent(platform)}/status`,brandId));
 }
 
 /** 发布触发短信墙时回填验证码。 */
-export function submitPublishSms(platform: string, code: string): Promise<{ ok: boolean }> {
-  return request(`/api/publish/${encodeURIComponent(platform)}/sms`, {
+export function submitPublishSms(platform: string, code: string,brandId=getWorkspaceBrand()): Promise<{ ok: boolean }> {
+  return request(workspaceUrl(`/api/publish/${encodeURIComponent(platform)}/sms`,brandId), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),
@@ -560,6 +567,8 @@ export function streamChat(
   attachments: UploadedFile[] = [],
   onQuestion?: (q: ChatQuestion) => void,
   onHeartbeat?: (note: string) => void,
+  referenceSnapshotIds: string[] = [],
+  brandId = getWorkspaceBrand(),
 ): AbortController {
   const controller = new AbortController();
   let lastEventId = 0;
@@ -645,12 +654,12 @@ export function streamChat(
     while (!controller.signal.aborted) {
       try {
         const res = first
-          ? await fetch(`${BASE}/api/chat/stream`, {
+          ? await fetch(`${BASE}${workspaceUrl("/api/chat/stream", brandId)}`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ message, persona: persona || undefined, sessionId, turnId, attachments }),
+              body: JSON.stringify({ message, persona: persona || undefined, sessionId, turnId, attachments, referenceSnapshotIds, brandId }),
               signal: controller.signal,
             })
-          : await fetch(`${BASE}/api/chat/jobs/${encodeURIComponent(turnId || '')}/stream?after=${lastEventId}`, {
+          : await fetch(`${BASE}${workspaceUrl(`/api/chat/jobs/${encodeURIComponent(turnId || '')}/stream?after=${lastEventId}`, brandId)}`, {
               signal: controller.signal,
             });
         if (!first && res.status === 404 && onRecoveryUnavailable) {
@@ -871,3 +880,73 @@ export function fetchAvailableModels(
     body: JSON.stringify({ baseUrl, key, protocol, slot }),
   });
 }
+
+
+export interface XhsQrTask {
+  expiresAt: number;
+  options: { address: string; url: string; qr: string }[];
+}
+
+export function createXhsQr(payload: { title: string; body: string; media: string[]; tags: string }): Promise<XhsQrTask> {
+  return request('/api/publish/xiaohongshu/qr', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+}
+
+export interface PublishImportPreview {
+  project: string;
+  projectTitle: string;
+  title: string;
+  body: string;
+  tags: string;
+  document: string;
+  documents: { path: string; name: string }[];
+  section: string;
+  mediaGroup: string;
+  mediaGroups: { id: string; label: string; files: OutputNode[] }[];
+  media: OutputNode[];
+  warnings: string[];
+}
+export interface PublishImportResult {
+  title: string;
+  body: string;
+  tags: string;
+  media: string[];
+  source: { projectPath: string; documentPath: string; projectTitle: string };
+}
+export function fetchPublishImport(project: string, document = '', mediaGroup = ''): Promise<PublishImportPreview> {
+  const params = new URLSearchParams({ project, document, mediaGroup });
+  return request('/api/publish/import-preview?' + params.toString());
+}
+
+export interface ChatModelChoices { models: {id: string; label: string}[]; defaultModel: string }
+export function fetchChatModels(): Promise<ChatModelChoices> { return request('/api/chat/models'); }
+export function selectChatModel(sessionId: string, model: string): Promise<{ok: boolean; model: string}> {
+  return request('/api/chat/model', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId, model})});
+}
+
+export interface ReferenceSnapshot {id:string; referenceId:string; title:string; sourceUrl:string}
+export interface ReferenceMedia {id:string; name:string; mime:string}
+export interface ReferenceTask {position?:number;id:string; kind:string; state:string; message:string; created:number}
+export interface ReferenceItem {
+  id:string;title:string;body:string;sourceUrl:string;author:string;notes:string;tags:string[];group:string;
+  platform?:string;noteId?:string;captureStatus?:'complete'|'partial'|'failed'|'link-only'|'';imageOrder?:number[];
+  kind:'webpage'|'excerpt'|'image'|'video';capturedAt:number;updatedAt:number;trashed:boolean;
+  media:ReferenceMedia[];tasks:ReferenceTask[];
+}
+export type ReferenceInput = Partial<ReferenceItem> & {title:string; images?:string[]; downloadVideo?:boolean; duplicateAction?:string};
+export function fetchReferences(q='',kind='',group='',trash=false):Promise<ReferenceItem[]> {
+ return request('/api/references?'+new URLSearchParams({q,kind,group,trash:String(trash)}));
+}
+export function fetchReference(id:string):Promise<ReferenceItem>{return request('/api/references/'+encodeURIComponent(id));}
+export function saveReference(data:ReferenceInput,id?:string):Promise<ReferenceItem>{return request('/api/references'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});}
+export function referenceAction(id:string,action:string):Promise<ReferenceItem>{return request(`/api/references/${encodeURIComponent(id)}/${action}`,{method:'POST'});}
+export function referenceTaskAction(id:string,action:'cancel'|'retry'):Promise<{id?:string}>{return request(`/api/references/tasks/${encodeURIComponent(id)}/${action}`,{method:'POST'});}
+export function downloadReference(id:string,kind:string,url:string):Promise<{id:string}>{return request(`/api/references/${encodeURIComponent(id)}/download`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,url})});}
+export function uploadReference(id:string,file:File):Promise<ReferenceItem>{const body=new FormData();body.append('file',file);return request(`/api/references/${encodeURIComponent(id)}/upload`,{method:'POST',body});}
+export function snapshotReferences(sessionId:string,ids:string[]):Promise<ReferenceSnapshot[]>{return request('/api/references/snapshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId,ids})});}
+export interface ReferencePair {id:string;origin:string;created:number}
+export function fetchReferencePairs():Promise<ReferencePair[]>{return request('/api/references/pairings');}
+export function pairReferenceExtension(extensionId:string):Promise<ReferencePair & {token:string}>{return request('/api/references/pairings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({extensionId})});}
+export function revokeReferencePair(id:string):Promise<void>{return request('/api/references/pairings/'+encodeURIComponent(id),{method:'DELETE'});}
+export function referenceMediaUrl(id:string):string{return BASE+'/api/references/media/'+encodeURIComponent(id);}

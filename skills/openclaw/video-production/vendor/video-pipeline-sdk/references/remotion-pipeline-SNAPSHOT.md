@@ -129,7 +129,7 @@ metadata:
 ### Step 9 全片渲染 + 交付
 - **需要**：用户点头；**先杀 Studio**（内存不足 compositor 崩）；端口残留：`netstat -ano | grep :3002` 找 PID → `taskkill /F /PID`（git-bash 单斜杠）
 - **做**：**必须走 .ps1**：`$env:TEMP="E:\rtmp"` + `npx remotion render <Comp> out/final.mp4 --gl=angle --concurrency=4`，`powershell -File` 执行（内联 `$env:` 被 bash 吞）；渲染前 `df -h /c` <2G 先 `npm cache clean --force`+清 `Temp/remotion-*`；渲染前后各 `Get-Process node | Stop-Process -Force`；禁 `--chromium-options`（静默挂起）；音频后处理：concat 后整段一次 `loudnorm=I=-16:TP=-1.5:LRA=11`
-- **得到**：final.mp4 → 拷到交付目录 → 用宿主媒体通道贴进对话交付（Easel 用 `/api/media/` 语法；禁 `MEDIA:` 前缀）
+- **得到**：final.mp4 → 拷到交付目录 → 用宿主媒体通道贴进对话交付（Lumi 用 `/api/media/` 语法；禁 `MEDIA:` 前缀）
 - **验收**：成片时长=设计时长；抽 3 帧与 Studio 预览一致
 
 ## 2.5 智能粗剪（Step 0.5，用户 2026.9.8 立：粗剪先行再包装）
@@ -199,7 +199,7 @@ FogCluster 散点聚拢（模糊→清晰）/ PageStack 叠页（书/学习）/ 
 
 ## 5. 渲染后
 
-- 交付成片：拷到交付目录，贴进对话（Easel 用 `/api/media/` 的视频语法）
+- 交付成片：拷到交付目录，贴进对话（Lumi 用 `/api/media/` 的视频语法）
 - 字幕错字被用户纠正 → 同步改 transcript.json + SCENES + 卡片文案三处
 - 新踩的坑补进本技能（操作纪律优先于规范）
 

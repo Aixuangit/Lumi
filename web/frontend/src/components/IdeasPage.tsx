@@ -1,3 +1,4 @@
+import PageTitle from './PandaDecor';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchIdeas, createIdea, updateIdea, deleteIdea, createSchedule } from '../lib/api';
 import type { Idea, IdeaInput } from '../lib/api';
@@ -50,7 +51,7 @@ export default function IdeasPage({ onUseTopic }: IdeasPageProps) {
     <div className="page-scroll ideas-page">
       <div className="page-head">
         <div>
-          <h1 className="page-title"><IconIdea size={21} /> 选题库</h1>
+          <PageTitle><IconIdea size={21} /> 选题库</PageTitle>
           <p className="page-subtitle">攒住每一个灵感——从热点收藏或手动新增，推进到「做内容」再进日历。</p>
         </div>
         <button className="btn btn-sm btn-primary" onClick={openNew}>+ 新建选题</button>

@@ -20,7 +20,7 @@ layer: publish
 | 依赖 | 说明 |
 |------|------|
 | playwright + chromium | 本环境已装（`douyin_publish.py check` 验证） |
-| 已扫码登录 | `login` 抠二维码成 PNG（默认 `outputs/_login/douyin.png`，Web「账号」页可扫）→ cookie 持久化到 `~/.easel-browser-profiles/DouyinProfile` |
+| 已扫码登录 | `login` 抠二维码成 PNG（默认 `outputs/_login/douyin.png`，Web「账号」页可扫）→ cookie 持久化到 `~/.lumi-browser-profiles/DouyinProfile` |
 | 干净网络 IP | 抖音对机房/代理 IP 更易触发风控短信墙（登录与**发布**都可能弹）。短信墙**可过**——脚本支持验证码回填（见「短信验证码处理」），无需家宽 IP；仍建议尽量用干净 IP 降低触发频率 |
 
 ## 能力范围
@@ -54,7 +54,7 @@ check（环境就绪？）
 要码有两种姿势，**先探测本部署支持哪种**：
 
 ```bash
-printenv EASEL_ASKUSER_CARDS   # "1"=支持选项卡片(OpenClaw 2026.9.x)；"0"/空=不支持(如 2026.6.11)
+printenv LUMI_ASKUSER_CARDS   # "1"=支持选项卡片(OpenClaw 2026.9.x)；"0"/空=不支持(如 2026.6.11)
 ```
 
 - `=="1"` → 走 **A. 卡片模式**（同轮弹卡、当场拿码，体验最好）。
@@ -87,7 +87,7 @@ sleep 3; cat outputs/_login/douyin.publish.json
 
 读到 `state=="sms_required"`（含『正在发送验证码』阶段——**看到就立即要码，不必等短信到**）后，按探测结果分流：
 
-### A. 卡片模式（EASEL_ASKUSER_CARDS==1）
+### A. 卡片模式（LUMI_ASKUSER_CARDS==1）
 
 **马上调用 `ask_user` 工具弹【验证码卡片】要码——不要用普通文字消息**（卡片自带「自行输入…」填空，用户填完提交你直接拿到数字）。参数模板（`options` 必需 2–4 个；验证码本身走卡片自带的自由输入）：
 
@@ -97,7 +97,7 @@ sleep 3; cat outputs/_login/douyin.publish.json
 
 用户提交后按答案分流：**纯数字（4–8 位）** → 写码文件（见下）；**「重新发送验证码」** → 建重发信号文件后**立刻再弹一张卡**（问题改为「已重发——把新收到的验证码填进来」）；**「取消本次发布」** → 告知脚本会自行超时退出。整轮不结束，卡片答完接着轮询到 `success`/`error`。
 
-### B. 文字等待模式（EASEL_ASKUSER_CARDS==0 或空，如 2026.6.11）
+### B. 文字等待模式（LUMI_ASKUSER_CARDS==0 或空，如 2026.6.11）
 
 后台进程已用 `setsid` 脱离、会一直等码（≤300s），所以你可以放心**结束本轮**、把要码交给下一轮：
 

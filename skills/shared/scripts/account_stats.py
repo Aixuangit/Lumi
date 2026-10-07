@@ -335,7 +335,7 @@ def record_snapshot(platform: str, snap: dict) -> None:
 # 浏览器
 # --------------------------------------------------------------------------- #
 def _profile_dir(platform: str, base: str | None) -> Path:
-    root = Path(base).expanduser() if base else Path.home() / ".easel-browser-profiles"
+    root = Path(base).expanduser() if base else Path.home() / ".lumi-browser-profiles"
     return root / PLATFORMS[platform]["profile"]
 
 
@@ -346,7 +346,7 @@ def _proxy(platform: str, explicit: str | None, disable: bool | None) -> str | N
         return explicit
     if disable is None and not PLATFORMS[platform].get("default_proxy", True):
         return None
-    return os.environ.get("https_proxy") or os.environ.get("http_proxy") or os.environ.get("EASEL_PROXY")
+    return os.environ.get("https_proxy") or os.environ.get("http_proxy") or os.environ.get("LUMI_PROXY")
 
 
 def _scrape(platform: str, headed: bool, base: str | None, proxy: str | None) -> dict:
@@ -423,7 +423,7 @@ def _scrape(platform: str, headed: bool, base: str | None, proxy: str | None) ->
                                 r["nickname"] = t[0][:40]
                     except Exception:
                         pass
-                if os.environ.get("EASEL_STATS_DEBUG"):
+                if os.environ.get("LUMI_STATS_DEBUG"):
                     ANALYTICS_DIR.mkdir(parents=True, exist_ok=True)
                     (ANALYTICS_DIR / f"{platform}-page.txt").write_text("\n".join(lines)[:20000], encoding="utf-8")
                     try:
@@ -926,7 +926,7 @@ def main() -> int:
     sub.add_parser("check", help="检查 playwright/内核").set_defaults(func=cmd_check)
     pf = sub.add_parser("fetch", help="抓某平台账号数据 → JSON")
     pf.add_argument("--platform", required=True, help=f"平台：{', '.join(PLATFORMS)}")
-    pf.add_argument("--profile-base", help="登录态根目录（默认 ~/.easel-browser-profiles）")
+    pf.add_argument("--profile-base", help="登录态根目录（默认 ~/.lumi-browser-profiles）")
     pf.add_argument("--proxy", help="外网代理（默认按平台：xhs 直连、其它走 env）")
     pf.add_argument("--no-proxy", action="store_true", help="强制直连")
     pf.add_argument("--headed", action="store_true", help="有头模式（首次校准）")

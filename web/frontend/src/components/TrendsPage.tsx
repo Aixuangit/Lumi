@@ -1,3 +1,4 @@
+import PageTitle from './PandaDecor';
 import { useState, useEffect, useCallback } from 'react';
 import { fetchTrends, createIdea } from '../lib/api';
 import type { TrendGroup } from '../lib/api';
@@ -38,7 +39,7 @@ export default function TrendsPage({ onUseTopic }: TrendsPageProps) {
     setError('');
     fetchTrends(pfs.join(','), 15)
       .then((d) => { setGroups(d.trends); setUpdated(d.updated); })
-      .catch(() => setError('热点拉取失败——请确认已配置外网代理（EASEL_PROXY）。'))
+      .catch(() => setError('热点拉取失败，请检查服务连接后重试。'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -51,7 +52,7 @@ export default function TrendsPage({ onUseTopic }: TrendsPageProps) {
     <div className="page-scroll trends-page">
       <div className="page-head">
         <div>
-          <h1 className="page-title"><IconFire size={22} /> 热点雷达</h1>
+          <PageTitle><IconFire size={22} /> 热点雷达</PageTitle>
           <p className="page-subtitle">
             多平台实时热搜，挑值得蹭的选题，一键交给 AI 做成你的内容。
             {updated > 0 && <span style={{ color: 'var(--text-tertiary)' }}> · {new Date(updated * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} 更新</span>}
@@ -76,7 +77,8 @@ export default function TrendsPage({ onUseTopic }: TrendsPageProps) {
           <div key={g.platform} className="card trend-col">
             <div className="trend-col-head">{g.label}<span className="trend-count">{g.items.length}</span></div>
             <div className="trend-list">
-              {g.items.length === 0 && !loading && <div className="trend-empty">暂无数据</div>}
+              {g.error && !loading && <div className="trend-empty" role="status">{g.error}{g.stale && ' 当前显示上次成功获取的热榜。'}</div>}
+              {g.items.length === 0 && !loading && !g.error && <div className="trend-empty">暂无数据</div>}
               {g.items.map((it, i) => (
                 <div key={i} className="trend-item">
                   <span className={`trend-rank ${i < 3 ? 'top' : ''}`}>{i + 1}</span>

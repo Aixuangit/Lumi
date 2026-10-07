@@ -134,7 +134,7 @@ def _abspaths(csv: str | None) -> list[str]:
 
 
 def _profile_dir(base: str | None) -> Path:
-    root = Path(base).expanduser() if base else Path.home() / ".easel-browser-profiles"
+    root = Path(base).expanduser() if base else Path.home() / ".lumi-browser-profiles"
     return root / PROFILE_NAME
 
 
@@ -144,7 +144,7 @@ def _proxy(explicit: str | None, disable: bool) -> str | None:
     if explicit:
         return explicit
     return os.environ.get("https_proxy") or os.environ.get("http_proxy") \
-        or os.environ.get("EASEL_PROXY")
+        or os.environ.get("LUMI_PROXY")
 
 
 def _launch(p, headed: bool, base: str | None, proxy: str | None):
@@ -1442,7 +1442,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd")
 
     def add_common(p):
-        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.easel-browser-profiles）")
+        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.lumi-browser-profiles）")
         p.add_argument("--proxy", help="外网代理（默认取 env）")
         p.add_argument("--no-proxy", action="store_true", help="禁用代理")
 

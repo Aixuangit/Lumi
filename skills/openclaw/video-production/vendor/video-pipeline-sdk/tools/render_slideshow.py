@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """图片分镜口播剧 → 包装级竖屏成片（ffmpeg 渲染路径）。
 
-【Easel 内置改造 · 幻灯片成片渲染器】
-SDK 原生 render 走 Remotion（真人出镜/独白片）。但 Easel 做出来的口播剧常是
+【Lumi 内置改造 · 幻灯片成片渲染器】
+SDK 原生 render 走 Remotion（真人出镜/独白片）。但 Lumi 做出来的口播剧常是
 「静态分镜图 + TTS 旁白 + SRT 台词」——本工具用 ffmpeg 把它包装成成片：
   · Ken Burns 逐场运镜（zoompan）
   · 逐场差异化入场（fade / 右滑 / 上滑 / 快推 / 黑场淡入）
@@ -18,7 +18,7 @@ SDK 原生 render 走 Remotion（真人出镜/独白片）。但 Easel 做出来
   render  全片渲染到 <run-dir>/workdir/out/final.mp4（预览点头后才跑）
 
 路径解析：scenes.json 里的图/音路径可为绝对；相对则依次按 cwd、--workspace、
-$EASEL_OPENCLAW_WORKSPACE 解析。字体走 fontconfig + --fontsdir（内置 MaShanZheng）。
+$LUMI_OPENCLAW_WORKSPACE 解析。字体走 fontconfig + --fontsdir（内置 MaShanZheng）。
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def resolve(path: str, workspace: Path | None) -> Path:
     p = Path(path)
     if p.is_absolute() and p.exists():
         return p
-    for base in (Path.cwd(), workspace, Path(os.environ.get("EASEL_OPENCLAW_WORKSPACE", ""))):
+    for base in (Path.cwd(), workspace, Path(os.environ.get("LUMI_OPENCLAW_WORKSPACE", ""))):
         if base:
             cand = base / path
             if cand.exists():
@@ -347,7 +347,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="幻灯片口播剧 → 成片（ffmpeg）")
     ap.add_argument("mode", choices=["prep", "stills", "render"])
     ap.add_argument("--run-dir", required=True)
-    ap.add_argument("--workspace", default=os.environ.get("EASEL_OPENCLAW_WORKSPACE", ""))
+    ap.add_argument("--workspace", default=os.environ.get("LUMI_OPENCLAW_WORKSPACE", ""))
     args = ap.parse_args()
     rd = Path(args.run_dir).resolve()
     ws = Path(args.workspace).resolve() if args.workspace else None

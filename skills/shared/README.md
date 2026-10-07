@@ -27,7 +27,7 @@
 - `render_card.py` 需 `pip install playwright && playwright install chromium`
 - `image_ops.py` 需 `pip install Pillow`（图像处理）
 - `audio_ops.py` / `video_ops.py` 需系统 `ffmpeg` + `ffprobe`
-- `asr.py` 需 `pip install faster-whisper` + ffmpeg；模型放 `~/.cache/easel-models/faster-whisper-<size>/`（本环境代理下 HF 自动下载失败，需 curl 手动下 config.json/model.bin/tokenizer.json/vocabulary.txt）
+- `asr.py` 需 `pip install faster-whisper` + ffmpeg；模型放 `~/.cache/lumi-models/faster-whisper-<size>/`（本环境代理下 HF 自动下载失败，需 curl 手动下 config.json/model.bin/tokenizer.json/vocabulary.txt）
 - `tts.py` 需 `pip install edge-tts` + 外网代理（微软在线 TTS）
 - `ai_image.py` / `ai_video.py` / `ai_music.py` 纯标准库（urllib/hmac），但需**用户自备各服务的 API key**（配 .env），见各自 SKILL 的配置章节
 - `data-report`（pandas+matplotlib）、`infographic/gif_chart.py`（matplotlib+Pillow）、`auto-short-video/assemble.py`（ffmpeg）在各自 SKILL 的 scripts/ 下

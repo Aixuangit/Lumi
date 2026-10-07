@@ -6,7 +6,7 @@
 --serve  起本地卡面（默认 8898，占用自动 +1）-> 作答落 answers/<id>.json
 
 协议是脊柱，界面只是渲染器：任何宿主只要能读 questions.json、写 answers/<id>.json，
-就完成了对接（Easel 映射到 ask_user 卡片同理）。
+就完成了对接（Lumi 映射到 ask_user 卡片同理）。
 """
 import argparse
 import json

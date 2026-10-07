@@ -118,4 +118,4 @@ layer: produce
 - **有 Profile**：从 `style.md` 读取品牌调性，压缩时保持一致的语言风格；参考 `platforms.md` 中的平台偏好，自动匹配最常用平台的字数规范
 - **无 Profile**：按用户指定的参数压缩；未指定平台时默认 `summary` 模式，压缩到原文 30%-50%
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

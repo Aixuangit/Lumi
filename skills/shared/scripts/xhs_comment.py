@@ -128,7 +128,7 @@ def _die(msg: str, code: int = 1) -> None:
 
 
 def _profile_dir(base: str | None) -> Path:
-    root = Path(base).expanduser() if base else Path.home() / ".easel-browser-profiles"
+    root = Path(base).expanduser() if base else Path.home() / ".lumi-browser-profiles"
     return root / PROFILE_NAME
 
 
@@ -138,15 +138,15 @@ def _proxy(explicit: str | None, disable: bool) -> str | None:
     if explicit:
         return explicit
     return os.environ.get("https_proxy") or os.environ.get("http_proxy") \
-        or os.environ.get("EASEL_PROXY")
+        or os.environ.get("LUMI_PROXY")
 
 
 def _debug_on() -> bool:
-    return bool(os.environ.get("EASEL_COMMENT_DEBUG"))
+    return bool(os.environ.get("LUMI_COMMENT_DEBUG"))
 
 
 def _shot(page, name: str) -> None:
-    """排错截图：仅 EASEL_COMMENT_DEBUG=1 时存到 outputs/_login/comment-*.png。"""
+    """排错截图：仅 LUMI_COMMENT_DEBUG=1 时存到 outputs/_login/comment-*.png。"""
     if not _debug_on():
         return
     try:
@@ -383,7 +383,7 @@ def _do_delete(page, nickname: str, content: str = "") -> bool:
     _shot(page, f"del-{nickname[:6]}-menu")
     # 点「删除评论/删除」菜单项（文本匹配，跨 portal）
     if not page.evaluate(_CLICK_MENU_ITEM_JS, list(DELETE_MENU_TEXTS)):
-        print(f"  ❌ @{nickname}: 未找到删除菜单项（DOM 变化，EASEL_COMMENT_DEBUG=1 存 DOM 校准）",
+        print(f"  ❌ @{nickname}: 未找到删除菜单项（DOM 变化，LUMI_COMMENT_DEBUG=1 存 DOM 校准）",
               file=sys.stderr)
         return False
     page.wait_for_timeout(800)
@@ -592,7 +592,7 @@ def cmd_notes(a) -> int:
     miss = [n for n in notes if not n["xsec_token"]]
     if miss:
         print(f"⚠️ {len(miss)}/{len(notes)} 篇未取到 xsec_token——抓这些的评论用 `fetch --url '<该笔记分享/打开链接>'`；"
-              "或 EASEL_COMMENT_DEBUG=1 + --headed 看接口是否改版。", file=sys.stderr)
+              "或 LUMI_COMMENT_DEBUG=1 + --headed 看接口是否改版。", file=sys.stderr)
     return 0
 
 
@@ -1029,7 +1029,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd")
 
     def add_common(p):
-        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.easel-browser-profiles）")
+        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.lumi-browser-profiles）")
         p.add_argument("--proxy", help="外网代理（默认取 env）")
         p.add_argument("--no-proxy", action="store_true", help="禁用代理（小红书建议直连）")
         p.add_argument("--headed", action="store_true", help="有头模式（首次校验/排错）")

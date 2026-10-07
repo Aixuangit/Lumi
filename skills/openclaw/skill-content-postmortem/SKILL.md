@@ -183,4 +183,4 @@ layer: attribute
 - 不做账号定位相关的适配度判断
 - 提示用户补充 Profile（`identity.md` / `audience.md` / `platforms.md`）可获得更精准复盘
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

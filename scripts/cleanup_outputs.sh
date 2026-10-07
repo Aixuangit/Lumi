@@ -40,8 +40,8 @@ for f in "$OUT"/card_preview_*.png; do
 done
 
 # 2) 空的 analytics/（skill-data-tracker 的快照目录，当前为空壳；用到时会自动重建）
-#    只剩 .easel.json（迁移脚本误建的）也算空
-if [[ -d "$OUT/analytics" && -z "$(find "$OUT/analytics" -type f ! -name .easel.json)" ]]; then
+#    只剩 .lumi.json（迁移脚本误建的）也算空
+if [[ -d "$OUT/analytics" && -z "$(find "$OUT/analytics" -type f ! -name .lumi.json)" ]]; then
   run "删空目录 analytics/" rm -rf "$OUT/analytics"
 fi
 

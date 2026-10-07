@@ -1,6 +1,6 @@
-# Easel SKILL 接口规范 v0.3
+# Lumi SKILL 接口规范 v0.3
 
-> 所有 Easel SKILL 遵循此规范。SKILL 是独立可调的原子能力单元。
+> 所有 Lumi SKILL 遵循此规范。SKILL 是独立可调的原子能力单元。
 
 ## 目录结构
 
@@ -75,7 +75,7 @@ layer: discover / plan / produce / publish / attribute / general
 - `description` 是 Agent 的主要触发依据，必须用中文同时写清能力、触发场景/用户说法和相邻 SKILL 边界；可使用 YAML 块标量
 - `layer` 标明所属层：五个流水线层 `discover / plan / produce / publish / attribute`，外加 `general`（跨切面基础设施，如画像管理、产物管理、模板库——不属于任一流水线阶段）
 - 仅在 OpenClaw 需要判断操作系统、二进制、环境变量或安装方式时，允许增加 `metadata.openclaw` 运行时清单
-- 禁止 `version`、`profile_aware`、`self_developed`、普通 `metadata.trigger/impl/source`、`allowed-tools`、`tags`；来源信息放 `EASEL-META.md`，执行约束和 Profile 行为写正文
+- 禁止 `version`、`profile_aware`、`self_developed`、普通 `metadata.trigger/impl/source`、`allowed-tools`、`tags`；来源信息放 `LUMI-META.md`，执行约束和 Profile 行为写正文
 - SKILL.md 主体控制在 200 行以内
 
 全库校验：
@@ -90,20 +90,20 @@ python scripts/validate_skill_commands.py
 ## 调用方式
 
 ```bash
-easel skill check-compliance -i "内容"
-easel skill check-compliance -i "内容" -p 画像名
+lumi skill check-compliance -i "内容"
+lumi skill check-compliance -i "内容" -p 画像名
 ```
 
 所有调用统一走 OpenClaw agent，由 OpenClaw 读对应 SKILL、按 AGENTS.md 规则自己执行。
 
 ## SKILL 同步
 
-`openclaw/sync.sh` 把 `skills/openclaw/` 与 `skills/shared/` 同步到 `~/.openclaw/workspace-easel/`。
+`openclaw/sync.sh` 把 `skills/openclaw/` 与 `skills/shared/` 同步到 `~/.openclaw/workspace-lumi/`。
 
 ## Profile 注入
 
 - OpenClaw 直接读取 Profile 文件夹，按 AGENTS.md 凝练后用于产出。
-- 检测标记：`=== EASEL ACCOUNT PROFILE ===`
+- 检测标记：`=== LUMI ACCOUNT PROFILE ===`
 
 ## 产物管理
 
@@ -112,7 +112,7 @@ easel skill check-compliance -i "内容" -p 画像名
 outputs/<主题>/
 ├── note.md / final.mp4 / card_1.png   成品（用户要发/读的最终文件，放项目根）
 ├── assets/                            中间件：frames/ clips/ 构建脚本 原始素材 草稿 重复文件
-└── .easel.json                    唯一元数据：展示头 + 层间产物契约（隐藏）
+└── .lumi.json                    唯一元数据：展示头 + 层间产物契约（隐藏）
 ```
 - **成品放项目根、中间件进 `assets/`**：前端「内容库」据此把成品与素材分区展示。
 - 项目名用人类可读主题（中文可），禁泛名（xhs/test）；测试/临时产物写 `outputs/_scratch/`。
@@ -120,7 +120,7 @@ outputs/<主题>/
 - 系统状态一律 `_` 前缀目录（`_login/_publish/_analytics/_profile_build/_scratch`）；
   **内容库只展示项目目录**，忽略根目录散文件与系统目录。
 
-### 元数据契约（`.easel.json`）
+### 元数据契约（`.lumi.json`）
 
 单一元数据文件（隐藏），由 `skills/shared/scripts/manifest.py` 读写（带 selftest），含两部分：
 

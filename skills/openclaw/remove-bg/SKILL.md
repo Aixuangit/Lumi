@@ -14,7 +14,7 @@ layer: produce
 
 ## 前置
 
-首次运行自动下载模型（~4-170MB，视模型而定），需外网代理（脚本读 `EASEL_PROXY`/`http(s)_proxy`，未设则直连）。先自检：
+首次运行自动下载模型（~4-170MB，视模型而定），需外网代理（脚本读 `LUMI_PROXY`/`http(s)_proxy`，未设则直连）。先自检：
 ```bash
 python skills/shared/scripts/remove_bg.py check
 ```

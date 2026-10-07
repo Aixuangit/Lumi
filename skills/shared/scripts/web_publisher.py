@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import login_state  # noqa: E402
 import content_guard  # noqa: E402  出站内容安全闸门
 import platform_readback  # noqa: E402  发布读回对账（快手已接入，注册表见 _READBACK_VERIFIERS）
-import human_pace  # noqa: E402  人类节奏（提交前双停顿；EASEL_PACE_SKIP=1 跳过）
+import human_pace  # noqa: E402  人类节奏（提交前双停顿；LUMI_PACE_SKIP=1 跳过）
 
 # ── 平台配置注册表 ────────────────────────────────────────────────────
 # 每个步骤：{"action": goto|upload|fill|click|wait|press|waitfor, "selector"?, "value"?}
@@ -294,7 +294,7 @@ def _steps_key_for(cfg: dict, media: str | None) -> str:
 
 
 def _profile_dir(platform: str, base: str | None) -> Path:
-    root = Path(base).expanduser() if base else Path.home() / ".easel-browser-profiles"
+    root = Path(base).expanduser() if base else Path.home() / ".lumi-browser-profiles"
     return root / PLATFORMS[platform]["profile"]
 
 
@@ -341,7 +341,7 @@ def cmd_check(_a) -> int:
                 print("❌ 未安装浏览器内核（playwright install chromium）"); ok = False
     except Exception as e:
         print(f"❌ 无法检查内核：{e}（playwright install chromium）"); ok = False
-    print("登录态目录：~/.easel-browser-profiles/<平台>Profile")
+    print("登录态目录：~/.lumi-browser-profiles/<平台>Profile")
     return 0 if ok else 3
 
 
@@ -1433,7 +1433,7 @@ def main() -> int:
         p.add_argument("--desc", help="正文/简介")
         p.add_argument("--tags", help="话题标签（如 '#AI #教程'）")
         p.add_argument("--cover", help="封面")
-        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.easel-browser-profiles）")
+        p.add_argument("--profile-base", help="登录态根目录（默认 ~/.lumi-browser-profiles）")
 
     sub.add_parser("platforms", help="列出平台").set_defaults(func=cmd_platforms)
     sub.add_parser("check", help="检查 playwright/内核").set_defaults(func=cmd_check)

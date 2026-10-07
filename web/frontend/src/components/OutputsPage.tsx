@@ -1,7 +1,10 @@
+import PageTitle from './PandaDecor';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { fetchOutputs, fetchOutputContent, mediaUrl, deleteOutput } from '../lib/api';
-import type { OutputNode, OutputMeta } from '../lib/api';
+import type { OutputNode, OutputMeta, PublishImportResult } from '../lib/api';
+import PublishImportDialog from './PublishImportDialog';
+import { loadPublishDraft } from '../lib/store';
 import { renderMarkdown } from '../lib/sanitize';
 import { IconOutputs, IconImage, IconVideo, IconMusic, IconFile, IconFolder, IconRefresh, IconChevron, IconTrash } from './icons';
 
@@ -77,11 +80,13 @@ function Thumb({ f, big }: { f: OutputNode | null; big?: boolean }) {
 
 interface OutputsPageProps {
   /** 从对话跳转进来的目录（outputs 相对路径，不含 outputs/ 前缀）；消费后由父层清空 */
+  onImport: (result: PublishImportResult) => void;
   jumpPath?: string;
   onJumpHandled?: () => void;
 }
 
-export default function OutputsPage({ jumpPath, onJumpHandled }: OutputsPageProps) {
+export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: OutputsPageProps) {
+  const [importTarget, setImportTarget] = useState<{project: string; document?: string} | null>(null);
   const [roots, setRoots] = useState<OutputNode[]>([]);
   const [treeError, setTreeError] = useState('');
   const [stack, setStack] = useState<string[]>([]);   // 当前所在的文件夹名称路径
@@ -204,6 +209,7 @@ export default function OutputsPage({ jumpPath, onJumpHandled }: OutputsPageProp
             <span>{d.fileCount ?? 0} 个文件</span>
           </div>
         </div>
+        <button className="btn btn-sm" style={{margin: '0 10px 10px'}} onClick={e => {e.stopPropagation();setImportTarget({project:d.path});}}>导入发布中心</button>
       </div>
     );
   };
@@ -227,7 +233,7 @@ export default function OutputsPage({ jumpPath, onJumpHandled }: OutputsPageProp
     <div className="gallery-page">
       <div className="gallery-head">
         <div>
-          <h1 className="page-title">
+          <PageTitle>
             <IconOutputs size={21} />
             <span className="crumb" onClick={() => goTo(0)}>内容库</span>
             {stack.map((name, i) => (
@@ -238,14 +244,16 @@ export default function OutputsPage({ jumpPath, onJumpHandled }: OutputsPageProp
                   : <span className="crumb" onClick={() => goTo(i + 1)}>{name}</span>}
               </span>
             ))}
-          </h1>
+          </PageTitle>
           <p className="page-subtitle">
             {atTop
               ? `按项目归档，共 ${roots.length} 个项目。点项目进去看成品与素材。`
               : `${dirs.length} 个文件夹 · ${files.length} 个文件（可继续点开子文件夹）`}
           </p>
         </div>
-        <button className="btn btn-sm" onClick={load}><IconRefresh size={14} /> 刷新</button>
+        <div style={{display:'flex',gap:8}}>
+          {stack.length > 0 && <button className="btn btn-sm" onClick={() => setImportTarget({project:stack.join('/')})}>导入发布中心</button>}
+        <button className="btn btn-sm" onClick={load}><IconRefresh size={14} /> 刷新</button></div>
       </div>
 
       {treeError && <div className="notice-error">{treeError}</div>}
@@ -317,11 +325,15 @@ export default function OutputsPage({ jumpPath, onJumpHandled }: OutputsPageProp
             </div>
             <div className="drawer-body">{preview()}</div>
             <div style={{ padding: '10px 16px', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'flex-end' }}>
+              {selected.kind === 'text' && /\.(md|txt)$/i.test(selected.name) && selected.path.includes('/') && <button className="btn btn-sm" style={{marginRight:8}} onClick={() => setImportTarget({project:selected.path.slice(0,selected.path.lastIndexOf('/')),document:selected.path})}>导入发布中心</button>}
               <button className="btn btn-sm btn-danger" onClick={(e) => remove(selected, e)}><IconTrash size={13} /> 删除此文件</button>
             </div>
           </div>
         </div>
       )}
+      {importTarget && <PublishImportDialog initialProject={importTarget.project} initialDocument={importTarget.document}
+        hasDraft={(() => {const d=loadPublishDraft();return !!(d.title || d.body || d.tags || d.media?.length || Object.keys(d.overrides).length);})()}
+        onClose={() => setImportTarget(null)} onImport={result => {setImportTarget(null);onImport(result);}} />}
     </div>
   );
 }

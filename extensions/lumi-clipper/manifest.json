@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "保存到 lumi",
+  "version": "0.1.2",
+  "description": "由你主动采集网页、摘录和媒体，保存到本机 lumi 资料库。",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "保存到 lumi"
+  },
+  "options_page": "options.html",
+  "icons": {
+    "128": "panda.png"
+  },
+  "optional_host_permissions": [
+    "https://*.xiaohongshu.com/*",
+    "https://xiaohongshu.com/*",
+    "https://*.xhslink.cn/*",
+    "https://xhslink.cn/*",
+    "https://*.xhslink.com/*",
+    "https://xhslink.com/*"
+  ]
+}

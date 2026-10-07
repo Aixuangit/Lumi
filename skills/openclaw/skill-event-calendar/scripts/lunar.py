@@ -18,7 +18,7 @@ skill-event-calendar 承诺"日期不出错"，但农历→公历换算靠 LLM �
     python3 lunar.py selftest
 
 数据来源：1900-2100 lunarInfo 十六进制年表，见本目录同级 SKILL 的
-EASEL-META.md 血缘记录。JSON 输出加 --json。
+LUMI-META.md 血缘记录。JSON 输出加 --json。
 """
 
 import argparse

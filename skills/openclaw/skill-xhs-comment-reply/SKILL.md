@@ -18,7 +18,7 @@ layer: publish
 ## 运行方式（Playwright，headless 可用）
 
 统一走确定性脚本 **`../../shared/scripts/xhs_comment.py`**（CWD=项目根）。与
-`xhs_publish.py` **共用同一持久化登录态**（`~/.easel-browser-profiles/XiaohongshuProfile`），
+`xhs_publish.py` **共用同一持久化登录态**（`~/.lumi-browser-profiles/XiaohongshuProfile`），
 登录一次两处通用——登录用 `xhs_publish.py login`（本 SKILL 不重复实现登录）。
 
 | 依赖 | 说明 |

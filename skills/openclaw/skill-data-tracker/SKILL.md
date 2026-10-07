@@ -186,4 +186,4 @@ python3 skills/openclaw/skill-data-tracker/scripts/track.py export-followers
 4. **预测不超 30 天** — 里程碑预测基于近期趋势外推，不超过 30 天，避免误导
 5. **数据来源透明** — 所有指标来自用户输入或快照文件，不编造数据，不假设未提供的指标
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

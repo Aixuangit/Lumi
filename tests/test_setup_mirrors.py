@@ -2,7 +2,7 @@
 
 覆盖：
   ① npmjs.org 连不通时自动回落 npmmirror，且安装命令带 --registry；
-  ② EASEL_NPM_REGISTRY / EASEL_PIP_INDEX 显式指定时优先使用；
+  ② LUMI_NPM_REGISTRY / LUMI_PIP_INDEX 显式指定时优先使用；
   ③ 不再 `npm config set registry` 写用户全局 npm 配置；
   ④ pypi.org 连不通时 pip 自动带清华镜像 -i。
 
@@ -116,15 +116,15 @@ def test_npm_keeps_official_when_reachable(tmp_path: Path) -> None:
 
 
 @needs_bash
-def test_easel_npm_registry_override_wins(tmp_path: Path) -> None:
-    """EASEL_NPM_REGISTRY 显式指定 → 直接用，不做探测。"""
+def test_lumi_npm_registry_override_wins(tmp_path: Path) -> None:
+    """LUMI_NPM_REGISTRY 显式指定 → 直接用，不做探测。"""
     log = tmp_path / "calls.log"
     bin_dir = _stub_tools(tmp_path, npm_ping_ok=False, pypi_ok=True, log=log)
     text = SETUP_SH.read_text(encoding="utf-8")
     block = _slice(text, "# ---- 2. npm 源 ----", "# ---- 3. 检测/安装 OpenClaw")
 
     r = _run(block, tmp_path, bin_dir,
-             extra_env='EASEL_NPM_REGISTRY="https://my-mirror.example.com"')
+             extra_env='LUMI_NPM_REGISTRY="https://my-mirror.example.com"')
     assert r.returncode == 0, r.stderr
     assert "RESULT_REGISTRY=https://my-mirror.example.com" in r.stdout
     assert "RESULT_NPM_ARGS=--registry https://my-mirror.example.com" in r.stdout

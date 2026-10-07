@@ -46,7 +46,7 @@ from typing import Any
 
 from model_registry import env_aliases, provider_ids, provider_required_env
 
-UA = "Easel-ai-video/0.1"
+UA = "Lumi-ai-video/0.1"
 
 DEFAULT_DASHSCOPE_BASE = "https://dashscope.aliyuncs.com/api/v1"
 DEFAULT_DASHSCOPE_MODEL = "wan2.1-t2v-turbo"
@@ -159,7 +159,7 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, Any]] = {
 CAP_KEYS = {"native_audio", "dialogue", "dialogue_faithful", "audio_reference",
             "audio_default", "audio_field", "audio_location"}
 # probe-dialogue 真机探针结论缓存（默认 < 缓存 < VIDEO_CAPABILITIES_JSON）
-PROBE_CACHE_PATH = Path.home() / ".easel-video-capabilities.json"
+PROBE_CACHE_PATH = Path.home() / ".lumi-video-capabilities.json"
 
 
 def _load_probe_cache() -> dict:

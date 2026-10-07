@@ -58,7 +58,7 @@ def test_npm_registry_failure_does_not_abort_setup(tmp_path: Path) -> None:
 
     script = textwrap.dedent(f"""
         set -euo pipefail
-        info()  {{ echo "[easel] $*"; }}
+        info()  {{ echo "[lumi] $*"; }}
         ok()    {{ echo "OK|$*"; }}
         warn()  {{ echo "WARN|$*"; }}
         step()  {{ echo "STEP|$*"; }}
@@ -79,7 +79,7 @@ def test_npm_registry_success_still_reports_ok(tmp_path: Path) -> None:
     block = _slice(lines, "# ---- 2. npm 源 ----", "# ---- 3. 检测/安装 OpenClaw", keep_end=False)
     script = textwrap.dedent("""
         set -euo pipefail
-        info()  { echo "[easel] $*"; }
+        info()  { echo "[lumi] $*"; }
         ok()    { echo "OK|$*"; }
         warn()  { echo "WARN|$*"; }
         step()  { echo "STEP|$*"; }
@@ -106,7 +106,7 @@ def _openai_models_written(tmp_path: Path, **env: str) -> str:
         : > "$CFG"
         ok()   {{ echo "OK|$*"; }}
         warn() {{ echo "WARN|$*"; }}
-        info() {{ echo "[easel] $*"; }}
+        info() {{ echo "[lumi] $*"; }}
         _oc() {{
             if [ "${{1:-}}" = "config" ] && [ "${{2:-}}" = "set" ]; then
                 echo "$3 = $4" >> "$CFG"

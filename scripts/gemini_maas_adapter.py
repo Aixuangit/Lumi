@@ -196,7 +196,7 @@ def stream_endpoint_for(endpoint: str) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "EaselGeminiAdapter/1.0"
+    server_version = "LumiGeminiAdapter/1.0"
 
     def send_json(self, status: int, payload: dict) -> None:
         encoded = json.dumps(payload, ensure_ascii=False).encode()

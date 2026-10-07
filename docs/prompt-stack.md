@@ -1,4 +1,4 @@
-# Easel Prompt Stack
+# Lumi Prompt Stack
 
 > OpenClaw agent 的 prompt 由多层文件组合而成，每层职责明确、互不干扰。
 
@@ -12,11 +12,11 @@ Layer 4: SKILL           被触发时加载 SKILL.md + 按需读取 references/ 
 ```
 
 > **画像（Profile）如何进入 prompt**：不再写全局 USER.md（会有并发竞态）。CLI 与 Web 统一把画像**作为消息内联**传入，由 OpenClaw 按 AGENTS.md 自行读取 `profiles/<X>/` 并凝练。每个请求自包含，无全局文件污染。
-> - **Web / skill**（单轮）：每条消息前缀 `我当前使用的画像是「X」。`（`easel/persona.py:persona_prefix`）。
-> - **CLI `easel chat`**（多轮交互）：选画像后经 `openclaw chat --message "<同一前缀>"` 注入为**初始消息**，画像随 session 历史留存供后续 turn 沿用（超长会话被压缩后可能丢，属已知取舍）。
-> - 三入口的画像逻辑统一收敛到 `easel/persona.py`（`list_personas` / `load_profile_text` / `persona_prefix`）。
+> - **Web / skill**（单轮）：每条消息前缀 `我当前使用的画像是「X」。`（`lumi/persona.py:persona_prefix`）。
+> - **CLI `lumi chat`**（多轮交互）：选画像后经 `openclaw chat --message "<同一前缀>"` 注入为**初始消息**，画像随 session 历史留存供后续 turn 沿用（超长会话被压缩后可能丢，属已知取舍）。
+> - 三入口的画像逻辑统一收敛到 `lumi/persona.py`（`list_personas` / `load_profile_text` / `persona_prefix`）。
 
-> **记忆作用域**：Easel 不使用 OpenClaw 根目录的全局 `MEMORY.md` 承载账号知识；该文件由同步脚本保持为空。账号长期记忆只存放在 `profiles/<当前画像>/memory.md`，每个会话按自身绑定的画像直接读取。通用模式不读取任何画像记忆，也不通过动态改写全局文件切换画像。
+> **记忆作用域**：Lumi 不使用 OpenClaw 根目录的全局 `MEMORY.md` 承载账号知识；该文件由同步脚本保持为空。账号长期记忆只存放在 `profiles/<当前画像>/memory.md`，每个会话按自身绑定的画像直接读取。通用模式不读取任何画像记忆，也不通过动态改写全局文件切换画像。
 
 ## 各层说明
 

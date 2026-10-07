@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Easel are documented in this file.
+All notable changes to Lumi are documented in this file.
 
 ## [0.2.1] - 2026-09-24
 
@@ -13,7 +13,7 @@ All notable changes to Easel are documented in this file.
 
 ### Improved
 
-- Improved conversation latency: the Web chat now talks to the resident gateway over its OpenAI-compatible HTTP endpoint instead of spawning a thin `openclaw agent` client every turn, saving roughly 3s per turn (measured on Linux: 7.6s → 4.5s end-to-end). Transport is pinned per session and never switches mid-conversation, so history is never silently dropped. Set `EASEL_CHAT_TRANSPORT=cli` to return to the old path.
+- Improved conversation latency: the Web chat now talks to the resident gateway over its OpenAI-compatible HTTP endpoint instead of spawning a thin `openclaw agent` client every turn, saving roughly 3s per turn (measured on Linux: 7.6s → 4.5s end-to-end). Transport is pinned per session and never switches mid-conversation, so history is never silently dropped. Set `LUMI_CHAT_TRANSPORT=cli` to return to the old path.
 - Improved responsiveness of the outputs library: `/api/outputs` moved to a thread pool so a full product-tree scan no longer blocks the event loop.
 - Improved CI coverage: the suite now runs `pytest` instead of `pytest tests/`, so the 38 skill-bundled tests under `skills/**/tests/` actually run in CI.
 
@@ -23,7 +23,7 @@ All notable changes to Easel are documented in this file.
 - Fixed workspace resolution: `sync.sh`, `setup.ps1`, `doctor` and the video pipeline each hard-coded a different workspace path, so on the other OpenClaw layout they wrote to a directory the agent never reads — while still reporting success. All four now ask OpenClaw itself for its runtime `workspaceDir` (issue #19).
 - Fixed a placeholder API key in `.env.example` silently disabling the whole OpenAI-compatible branch of `setup.sh`, which produced a config with no provider while `doctor` still reported all green. `doctor` now verifies that the primary model's provider actually has credentials.
 - Fixed the HTML preview in the content library: the built-in「复制到公众号」button now works inside the preview drawer, and the preview always renders the latest version instead of a heuristically cached one.
-- Fixed images breaking after pasting into WeChat: local images referenced by a preview are inlined as base64 data-URIs, so the bytes travel with the clipboard instead of requiring WeChat to fetch a local Easel URL.
+- Fixed images breaking after pasting into WeChat: local images referenced by a preview are inlined as base64 data-URIs, so the bytes travel with the clipboard instead of requiring WeChat to fetch a local Lumi URL.
 - Fixed `install_tool.py` crashing under non-UTF-8 locales on Windows, which left the install endpoint with an empty id allowlist and made the 环境安装 page reject every tool.
 - Fixed domestic-platform publishing to fall back to a direct connection (Chromium-level `--no-proxy-server`), so it works with a VPN enabled.
 - Fixed `scripts/gateway.ps1` missing its UTF-8 BOM — the only Chinese-containing `.ps1` without one, which PowerShell 5.1 decoded using the system ANSI code page.
@@ -34,7 +34,7 @@ All notable changes to Easel are documented in this file.
 - Closed a command-injection hole in `.env` writes. The previous guard only rejected newlines, but `setup.sh` sources `.env`, so a non-newline value such as `KEY=$(id)` still reached bash's command substitution. Values are now restricted to the character set these fields actually need.
 - Added a Content-Security-Policy to the 公众号 preview page. The preview iframe needs `allow-scripts` for its copy button, and an opaque origin is not enough protection because the Web API is CORS-open and unauthenticated — reproduced in a real browser, a script embedded in generated content could call a local endpoint and read the response. `connect-src 'none'` now blocks that exfiltration path while leaving the copy button and image rendering intact.
 
-[0.2.1]: https://github.com/ZJU-REAL/Easel/releases/tag/v0.2.1
+[0.2.1]: https://github.com/ZJU-REAL/Lumi/releases/tag/v0.2.1
 
 ## [0.2.0] - 2026-09-18
 
@@ -42,7 +42,7 @@ All notable changes to Easel are documented in this file.
 
 - Added the `video-production` Skill: an end-to-end video pipeline (probe → transcribe → scenes → design table → scaffold → verify → preview → render → deliver) with two human confirmation gates and quality gates (five-piece manifest, loudness, transitions). The upstream `video-pipeline-sdk` (MIT) is now vendored into the repo so the pipeline is self-contained, reproducible, and editable. Skill count is now 114.
 - Added three-tier transcription with automatic fallback: SRT/VTT subtitles first, then SiliconFlow ASR API, then local whisper as a last resort — so a run no longer requires downloading the 3GB model when a transcript or API key is available.
-- Added a **「笔」capability menu** to the workbench input area: click to browse everything Easel can do ("能做的都在这"); selecting an item prefills the prompt.
+- Added a **「笔」capability menu** to the workbench input area: click to browse everything Lumi can do ("能做的都在这"); selecting an item prefills the prompt.
 - Added a ffmpeg-based slideshow renderer for image-storyboard voiceover dramas (Ken Burns, differentiated transitions, libass dynamic captions, light whoosh SFX, loudnorm).
 
 ### Improved
@@ -58,7 +58,7 @@ All notable changes to Easel are documented in this file.
 - Fixed the Gemini adapter to support `streamGenerateContent` streaming.
 - Fixed UTF-8 persistence on Windows (state read/write) and migrated the shutdown hook to a lifespan handler.
 
-[0.2.0]: https://github.com/ZJU-REAL/Easel/releases/tag/v0.2.0
+[0.2.0]: https://github.com/ZJU-REAL/Lumi/releases/tag/v0.2.0
 
 ## [0.1.1] - 2026-09-15
 
@@ -75,14 +75,14 @@ All notable changes to Easel are documented in this file.
 
 ### Fixed
 
-- Fixed OpenClaw version detection in `easel doctor` on Windows (the `.cmd` shim cannot be invoked bare).
+- Fixed OpenClaw version detection in `lumi doctor` on Windows (the `.cmd` shim cannot be invoked bare).
 - Fixed cross-platform gateway/launcher robustness and Xiaohongshu login navigation races.
 
-[0.1.1]: https://github.com/ZJU-REAL/Easel/releases/tag/v0.1.1
+[0.1.1]: https://github.com/ZJU-REAL/Lumi/releases/tag/v0.1.1
 
 ## [0.1.0] - 2026-08-31
 
-Easel's first public release, jointly developed by REAL Lab and OpenDCAI Lab.
+Lumi's first public release, jointly developed by REAL Lab and OpenDCAI Lab.
 
 ### Highlights
 
@@ -95,4 +95,4 @@ Easel's first public release, jointly developed by REAL Lab and OpenDCAI Lab.
 - Added output manifests, publishing checks, content calendars, and performance attribution workflows.
 - Added Chinese and English documentation, examples, product showcases, and institutional branding.
 
-[0.1.0]: https://github.com/ZJU-REAL/Easel/releases/tag/v0.1.0
+[0.1.0]: https://github.com/ZJU-REAL/Lumi/releases/tag/v0.1.0

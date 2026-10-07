@@ -111,7 +111,7 @@ layer: produce
 
 ### 有 Profile 时
 
-从 `=== EASEL ACCOUNT PROFILE ===` 上下文中提取：
+从 `=== LUMI ACCOUNT PROFILE ===` 上下文中提取：
 
 - **platform** — 锁定目标平台，加载对应规范
 - **audience** — 用于调整用语和深度

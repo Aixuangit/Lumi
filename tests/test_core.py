@@ -1,4 +1,4 @@
-"""Easel 整合层核心纯函数单测。
+"""Lumi 整合层核心纯函数单测。
 
 覆盖 CLI（skill.py 输入分类/SKILL 查找）+ Web 后端（app.py 文件类型/路径安全/画像生成/输出树）。
 运行：pytest tests/ -q
@@ -19,8 +19,8 @@ sys.path.insert(0, str(PROJECT_ROOT / "web"))
 sys.path.insert(0, str(PROJECT_ROOT / "skills" / "openclaw" / "paper-explainer" / "scripts"))
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
-from easel.commands import skill as cli_skill  # noqa: E402
-from easel import persona  # noqa: E402
+from lumi.commands import skill as cli_skill  # noqa: E402
+from lumi import persona  # noqa: E402
 import app as web  # noqa: E402
 import paper_ingest  # noqa: E402
 import render_slides  # noqa: E402
@@ -338,7 +338,7 @@ def test_attachment_context_rejects_tampered_reference(tmp_path, monkeypatch):
 
 # ---- 跨平台：文本落盘必须显式 encoding（否则 Windows cp1252/gbk 写中文报错、读回丢内容）----
 
-@pytest.mark.parametrize("rel", ["web/app.py", "easel/persona.py", "easel/commands/skill.py"])
+@pytest.mark.parametrize("rel", ["web/app.py", "lumi/persona.py", "lumi/commands/skill.py"])
 def test_text_io_always_pins_utf8_encoding(rel):
     """read_text/write_text 若不显式指定 encoding，Windows 默认非 UTF-8：
     写中文抛 UnicodeEncodeError（落不了盘），读回抛 UnicodeDecodeError（像丢了数据）。

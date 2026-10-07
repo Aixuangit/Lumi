@@ -1,8 +1,18 @@
+# Lumi 派生项目与新增功能来源
+
+Lumi 基于 [ZJU-REAL/Easel](https://github.com/ZJU-REAL/Easel) 复刻与二次开发，保留上游历史和 Apache-2.0 许可证。继承基线为 `40f08d9`。本项目独立维护，不代表原作者或其机构。新增功能及修改声明见 [README](../README.md) 和 [NOTICE](../NOTICE)。
+
+浏览器插件的交互结构参考记录见 [REFERENCE-NOTES](../extensions/lumi-clipper/REFERENCE-NOTES.md)，其中明确区分独立实现与结构观察；小红书状态解析参考 XHS-Downloader 与 xiaohongshu-cli 的公开数据结构，来源见 [插件 README](../extensions/lumi-clipper/README.md)。
+
+以下内容为从 Easel 继承的第三方来源记录，保留原有归属，不将这些贡献归为 Lumi 原创。
+
+---
+
 # 致谢 Acknowledgments
 
-Easel 的 SKILL 集合在自研基础上，参考、改编或借鉴了大量优秀的开源项目与方法论。本文汇总所有来源，向原作者致谢。
+Lumi 的 SKILL 集合在自研基础上，参考、改编或借鉴了大量优秀的开源项目与方法论。本文汇总所有来源，向原作者致谢。
 
-> 每个 SKILL 的详细来源见其目录下的 `EASEL-META.md`。
+> 每个 SKILL 的详细来源见其目录下的 `LUMI-META.md`。
 > 标注说明：**移植改编** = 基于该项目适配重写；**参考实现** = 借鉴其设计/方法，未复制代码；商业产品/论文仅作方法论参考。
 > 部分 license 字段标「待核实」，正式对外发布前建议逐一核对各原库许可证。
 

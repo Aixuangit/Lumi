@@ -29,6 +29,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared" / "scripts"))
+from ai_image import is_seedream, seedream_watermark, resolve_config
 
 ENV_BASE_URL = "IMG_BASE_URL"
 ENV_MODEL = "IMG_MODEL"
@@ -246,6 +248,8 @@ def build_sync_payload(args: argparse.Namespace, prompt: str, model: str) -> dic
         payload["quality"] = args.quality
     if args.image:
         payload["image_urls"] = [encode_image_data_uri(args.image)]
+    if is_seedream(model, resolve_config(ENV_BASE_URL)[0]):
+        payload["watermark"] = seedream_watermark(args)
     return payload
 
 
@@ -253,7 +257,24 @@ def run_sync(base_url: str, api_key: str, payload: dict[str, Any],
              output_dir: Path, fmt: str) -> list[Path]:
     endpoint = f"{base_url}/images/generations"
     print(f"[sync] 提交生成请求到 {endpoint}...", file=sys.stderr)
-    result = http_post(endpoint, api_key, payload, timeout=120)
+    if is_seedream(payload["model"], base_url):
+        payload = dict(payload)
+        count = payload.pop("n", 1)
+        payload.pop("quality", None)
+        payload.setdefault("watermark", seedream_watermark(argparse.Namespace()))
+        images = payload.pop("image_urls", None)
+        if images:
+            payload["image"] = images[0] if len(images) == 1 else images
+        merged = []
+        for _ in range(max(1, count)):
+            result = http_post(endpoint, api_key, payload, timeout=120)
+            data = result.get("data")
+            if not isinstance(data, list) or not data:
+                fail("Seedream 接口返回缺少 data 图片数组。")
+            merged.extend(data)
+        result = {"data": merged}
+    else:
+        result = http_post(endpoint, api_key, payload, timeout=120)
     return save_sync_images(result, output_dir, fmt)
 
 
@@ -408,6 +429,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--resolution", default="2k", choices=VALID_RESOLUTIONS, help="异步模式分辨率档位，默认 2k。")
     parser.add_argument("--quality", help="同步模式图片质量参数，例如 low、medium、high。")
     parser.add_argument("--n", type=int, default=1, help="同步模式生成图片数量，默认 1。")
+    parser.add_argument("--watermark", action=argparse.BooleanOptionalAction, default=None,
+                        help="Seedream 默认关闭水印；--watermark 开启，--no-watermark 关闭。")
     parser.add_argument("--image", help="参考产品图片路径，传入以提升产品一致性。")
     parser.add_argument("--poll-interval", type=int, default=5, help="异步模式轮询间隔秒数，默认 5。")
     parser.add_argument("--timeout", type=int, default=180, help="异步模式轮询超时秒数，默认 180。")

@@ -14,17 +14,17 @@ python skills/shared/scripts/xhs_publish.py check
 
 ```bash
 python skills/shared/scripts/xhs_publish.py login
-# 把登录二维码抠成 PNG → 默认 outputs/_login/xhs-login-qrcode.png（可在 Easel Web UI 的 outputs 查看）
+# 把登录二维码抠成 PNG → 默认 outputs/_login/xhs-login-qrcode.png（可在 Lumi Web UI 的 outputs 查看）
 # 用小红书 App 扫这张图 → 脚本轮询到登录成功后持久化 cookie（下次免登）
 #   --qr-out <path>   自定义二维码输出路径
 #   --timeout <秒>    等待扫码超时（默认 180）
 #   --headed          本地有桌面时用窗口内扫
-# 登录态存 ~/.easel-browser-profiles/XiaohongshuProfile
+# 登录态存 ~/.lumi-browser-profiles/XiaohongshuProfile
 ```
 
 > ⚠️ **风险 IP 拦截**：小红书会把机房/公司代理出口判为风险 IP（报「安全限制 300012 · IP存在风险」），
 > 此时二维码根本不弹。解决：① `--proxy socks5://<干净/家宽IP代理>`；
-> ② 在正常网络的机器上 `login` 拿到登录态，再把 `~/.easel-browser-profiles/XiaohongshuProfile`
+> ② 在正常网络的机器上 `login` 拿到登录态，再把 `~/.lumi-browser-profiles/XiaohongshuProfile`
 > 整个目录拷到本机复用（登录态可移植）。本机/代理出口 IP 常被平台判风险，需换干净 IP。
 
 ## 发布前预检（dry-run，离线不启浏览器）
@@ -63,7 +63,7 @@ python skills/shared/scripts/xhs_publish.py publish-video --exec --headed \
 ```bash
 --proxy http://host:port     # 显式外网代理（默认取 env http(s)_proxy，小红书是外网需代理）
 --no-proxy                   # 禁用代理
---profile-base /path         # 登录态根目录（默认 ~/.easel-browser-profiles）
+--profile-base /path         # 登录态根目录（默认 ~/.lumi-browser-profiles）
 --keep-open                  # 发布后不关闭浏览器（调试用）
 ```
 

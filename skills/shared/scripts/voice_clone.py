@@ -63,7 +63,7 @@ from typing import Any
 
 from model_registry import env_aliases, provider_ids, provider_required_env
 
-UA = "Easel-voice-clone/0.1"
+UA = "Lumi-voice-clone/0.1"
 PROVIDERS = provider_ids("voice")
 ENV_ALIASES = env_aliases("voice")
 
@@ -212,7 +212,7 @@ def http_json(url: str, headers: dict[str, str], payload: dict | None,
 def http_multipart(url: str, headers: dict[str, str], fields: dict[str, str],
                    file_field: str, file_path: Path, timeout: int = 120) -> dict[str, Any]:
     """最简 multipart/form-data 上传（单文件 + 若干文本字段）。"""
-    boundary = f"----Easel{uuid.uuid4().hex}"
+    boundary = f"----Lumi{uuid.uuid4().hex}"
     body = bytearray()
     for k, v in fields.items():
         body += f"--{boundary}\r\n".encode()
@@ -266,7 +266,7 @@ def enroll_minimax(a) -> str:
     file_id = str(((up.get("file") or {}).get("file_id")) or up.get("file_id") or "")
     if not file_id:
         fail(f"上传未返回 file_id：{json.dumps(up, ensure_ascii=False)[:300]}")
-    voice_id = a.name or f"easel_{uuid.uuid4().hex[:10]}"
+    voice_id = a.name or f"lumi_{uuid.uuid4().hex[:10]}"
     # 2) 克隆
     http_json(f"{base}/v1/voice_clone?GroupId={group}",
               {"Authorization": f"Bearer {key}"},

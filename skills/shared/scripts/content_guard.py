@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """content_guard.py — 出站内容安全闸门（确定性扫描）.
 
-Easel 的 agent 会把生成的文案 / 评论 / 回答**真实发布到公开平台**。从 agent
+Lumi 的 agent 会把生成的文案 / 评论 / 回答**真实发布到公开平台**。从 agent
 生成文本到 `--exec` 真发之间，过去没有任何安全过滤：一旦 agent 把内部设置误写进
 内容（API key、内部 URL、代理 IP、绝对路径、模型名、env 变量名、"由 AI 生成 /
 OpenClaw / Claude Code" 之类自曝措辞），就会**公开泄露且删不掉**。
@@ -70,14 +70,14 @@ SECRET_PATTERNS: list[tuple[str, str, "re.Pattern[str]", str]] = [
     # ── 内部绝对路径 ──
     ("internal-path", "med", _p(r"/mnt/tidal-alsh01\S*"), "内部数据盘路径"),
     ("internal-path", "med", _p(r"(?:~|/root)?/\.openclaw\S*"), "OpenClaw 内部路径"),
-    ("internal-path", "med", _p(r"(?:~|/root)?/\.easel-browser-profiles\S*"), "登录态 profile 路径"),
+    ("internal-path", "med", _p(r"(?:~|/root)?/\.lumi-browser-profiles\S*"), "登录态 profile 路径"),
     ("internal-path", "low", _p(r"/root/\.cc-mirror\S*"), "内部镜像路径"),
     # ── env 变量名 ──
     ("env-name", "med", _p(r"\bANTHROPIC_[A-Z_]+\b"), "Anthropic env 变量名"),
     ("env-name", "med", _p(r"\b(?:IMG_API_KEY[A-Z_]*|IMG_BASE_URL|DASHSCOPE_API_KEY|"
                            r"XHS_MAAS_API_KEY|MINERU_API_TOKEN|ARK_API_KEY|KLING_ACCESS_KEY|"
                            r"VIDEO_API_KEY|MUSIC_API_KEY|FISH_API_KEY|MINIMAX_API_KEY|"
-                           r"EASEL_PROXY|EASEL_ROOT)\b"), "Easel env 变量名"),
+                           r"LUMI_PROXY|LUMI_ROOT)\b"), "Lumi env 变量名"),
     # ── 模型 / 供应商内部名 ──
     ("model-name", "low", _p(r"\bclaude-[a-z0-9][a-z0-9.\-\[\]]*\b", re.I), "Claude 模型 ID"),
     ("model-name", "low", _p(r"\banthropic/claude\S*", re.I), "anthropic/claude 模型引用"),
@@ -141,13 +141,13 @@ def _snippet(text: str, start: int, end: int, ctx: int = 12) -> str:
 def load_env_literals(root: str | Path | None = None) -> set[str]:
     """读项目 .env，把敏感键的**字面值**收进扫描集——精确命中泄露的真值，与格式无关。
 
-    root 缺省依次探测：EASEL_ROOT env → 从本文件向上找含 .env 的目录。
+    root 缺省依次探测：LUMI_ROOT env → 从本文件向上找含 .env 的目录。
     找不到 .env 返回空集（selftest 不依赖 .env）。
     """
     candidates: list[Path] = []
     if root:
         candidates.append(Path(root))
-    env_root = os.environ.get("EASEL_ROOT")
+    env_root = os.environ.get("LUMI_ROOT")
     if env_root:
         candidates.append(Path(env_root))
     # 从脚本位置向上找（skills/shared/scripts → 项目根在 parents[2]）
@@ -326,7 +326,7 @@ def cmd_selftest(_a) -> int:
         ("proxy ip", "代理设成 10.140.24.177:3128 就行"),
         ("port 3128", "端口 :3128 是代理"),
         ("path mnt", "产物在 /mnt/tidal-alsh01/dataset/xxx"),
-        ("path profile", "登录态在 ~/.easel-browser-profiles/XhsProfile"),
+        ("path profile", "登录态在 ~/.lumi-browser-profiles/XhsProfile"),
         ("env name", "把 XHS_MAAS_API_KEY 填到 .env"),
         ("env anthropic", "设 ANTHROPIC_AUTH_TOKEN 就能用"),
         ("api-version", "接口带 api-version=2024-05 参数"),

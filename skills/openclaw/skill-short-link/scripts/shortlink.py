@@ -25,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-_DEFAULT_PROXY = os.environ.get("EASEL_PROXY", "")  # lab 在 .env 设 EASEL_PROXY；不设则不走代理
+_DEFAULT_PROXY = os.environ.get("LUMI_PROXY", "")  # lab 在 .env 设 LUMI_PROXY；不设则不走代理
 PROVIDERS = ("isgd", "vgd", "tinyurl")
 
 
@@ -58,7 +58,7 @@ def build_utm(url: str, source: str, medium: str, campaign: str,
 
 
 def _http_get(url: str, timeout: int = 15) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "Easel-shortlink/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Lumi-shortlink/0.1"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8", "replace")
@@ -130,7 +130,7 @@ def cmd_selftest(_a) -> int:
     assert build_utm("a.com/p", "s", "m", "c").startswith("https://"), "缺 scheme 未补 https"
     # 2) 真实短链（is.gd），失败则跳过断言
     try:
-        s = shorten("https://www.wikipedia.org/easel-selftest", "tinyurl")
+        s = shorten("https://www.wikipedia.org/lumi-selftest", "tinyurl")
         assert s.startswith("http") and "tinyurl.com" in s, f"tinyurl 短链异常：{s}"
         print(f"  ✅ tinyurl 实测：{s}", file=sys.stderr)
     except SystemExit:

@@ -141,4 +141,4 @@ layer: general
 - **无 Profile 上下文时**：list 操作展示所有可用画像，其他操作必须显式指定 profile_name
 - **首次使用时**：如果 profiles/ 目录下没有任何画像（只有 _template），自动进入 create 流程
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

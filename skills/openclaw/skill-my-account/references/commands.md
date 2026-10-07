@@ -83,7 +83,7 @@ python skills/shared/scripts/account_stats.py fetch --platform weixin-channels
 抓取字段为空/疑似平台改版：
 
 ```bash
-EASEL_STATS_DEBUG=1 python skills/shared/scripts/account_stats.py fetch --platform <平台>
+LUMI_STATS_DEBUG=1 python skills/shared/scripts/account_stats.py fetch --platform <平台>
 # 正文 dump 到 outputs/_analytics/<平台>-page.txt，据此校准 account_stats.py 的 PLATFORMS 配置
 ```
 

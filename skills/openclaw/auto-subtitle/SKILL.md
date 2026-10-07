@@ -31,7 +31,7 @@ layer: produce
 
 ## 前置
 
-- 首次运行会从 HuggingFace 下模型，**需外网代理**。脚本读取 `EASEL_PROXY` 或 `http(s)_proxy` 环境变量作代理；
+- 首次运行会从 HuggingFace 下模型，**需外网代理**。脚本读取 `LUMI_PROXY` 或 `http(s)_proxy` 环境变量作代理；
   都未设则直连。也可先 `export https_proxy=... http_proxy=...` 指定。
 - CPU 环境用默认 `--device cpu --compute-type int8` 即可。
 

@@ -36,9 +36,7 @@ outputs/**/*
 # Assets (user materials are not tracked; curated brand/README media is)
 assets/**/*
 !assets/**/.gitkeep
-!assets/icon.png
-!assets/icon-transparent.png
-!assets/icon-noword.png
+!assets/lumi-icon.svg
 !assets/readme/
 !assets/readme/**
 
@@ -85,3 +83,25 @@ skills/openclaw/video-production/vendor/**/node_modules/
 skills/openclaw/video-production/vendor/**/.remotion/
 skills/openclaw/video-production/vendor/**/models/
 skills/openclaw/video-production/vendor/**/*large-v3*
+
+# Local reference library, snapshots, media and pairing secrets
+data/references/
+
+# Local brand profiles, creation snapshots and media
+data/brands/
+
+# Cloud development accounts, encryption keys, mail and tenant runtimes
+data/cloud/
+data/cloud-development/
+
+# Local previews, credential variants and databases
+output/
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.pem
+*.key

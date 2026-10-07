@@ -170,4 +170,4 @@ python3 skills/openclaw/skill-publish-log/scripts/log.py stat --by platform --si
 - 统计和查询覆盖所有记录，不做账号过滤
 - 附注："如提供账号 Profile，可自动关联平台并按账号分组统计"
 
-> 自研溯源与参考项目见同目录 `EASEL-META.md`。
+> 自研溯源与参考项目见同目录 `LUMI-META.md`。

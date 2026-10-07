@@ -1,18 +1,23 @@
 import { useState } from 'react';
+import type { Brand } from '../lib/brandApi';
 import type { ChatSession } from '../lib/store';
 import type { PersonaItem } from '../lib/api';
 import type { ComponentType } from 'react';
 import {
-  IconChat, IconSkills, IconOutputs, IconAccounts, IconProfile,
+  IconChat, IconSkills, IconOutputs, IconReferences, IconAccounts, IconProfile,
   IconNewChat, IconEdit, IconArchive, IconUnarchive, IconTrash, IconChevron,
   IconDashboard,
 } from './icons';
 import { IconGear } from './settingsIcons';
 import ThemeToggle from './ThemeToggle';
 
-export type Page = 'dashboard' | 'chat' | 'trends' | 'ideas' | 'calendar' | 'publish' | 'breakdown' | 'skills' | 'outputs' | 'accounts' | 'profile';
+export type Page = 'dashboard' | 'chat' | 'trends' | 'ideas' | 'calendar' | 'publish' | 'breakdown' | 'skills' | 'outputs' | 'accounts' | 'profile' | 'references' | 'brands' | 'brand-studio';
 
 interface SidebarProps {
+  brands: Brand[];
+  brandId: string;
+  onBrandChange: (id:string)=>void;
+  onNewBrand: ()=>void;
   currentPage: Page;
   onPageChange: (page: Page) => void;
   personas: PersonaItem[];
@@ -37,11 +42,15 @@ const NAV: { page: Page; Icon: ComponentType<{ size?: number }>; label: string }
   { page: 'chat', Icon: IconChat, label: '对话' },
   { page: 'skills', Icon: IconSkills, label: '技能库' },
   { page: 'outputs', Icon: IconOutputs, label: '内容库' },
+  { page: 'references', Icon: IconReferences, label: '资料库' },
+  { page: 'brands', Icon: IconProfile, label: '品牌' },
+  { page: 'brand-studio', Icon: IconSkills, label: '品牌创作' },
   { page: 'accounts', Icon: IconAccounts, label: '账号' },
   { page: 'profile', Icon: IconProfile, label: '画像' },
 ];
 
 export default function Sidebar({
+  brands, brandId, onBrandChange, onNewBrand,
   currentPage,
   onPageChange,
   personas,
@@ -59,6 +68,9 @@ export default function Sidebar({
   gatewayStatus,
   onOpenSettings,
 }: SidebarProps) {
+  const readOnly=!!brands.find(b=>b.id===brandId)?.archived;
+  const [brandSearch,setBrandSearch]=useState('');
+  const [archivedBrands,setArchivedBrands]=useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [showArchived, setShowArchived] = useState(false);
@@ -99,13 +111,13 @@ export default function Sidebar({
       >
         <span className="session-item-title">{s.title}</span>
         <div className="session-actions">
-          <button className="session-act" title="重命名"
+          <button className="session-act" disabled={readOnly} title="重命名"
             onClick={(e) => { e.stopPropagation(); startRename(s); }}><IconEdit size={14} /></button>
-          <button className="session-act" title={isArchived ? '取消归档' : '归档'}
+          <button className="session-act" disabled={readOnly} title={isArchived ? '取消归档' : '归档'}
             onClick={(e) => { e.stopPropagation(); onSessionArchive(s.id, !isArchived); }}>
             {isArchived ? <IconUnarchive size={14} /> : <IconArchive size={14} />}
           </button>
-          <button className="session-act danger" title="删除"
+          <button className="session-act danger" disabled={readOnly} title="删除"
             onClick={(e) => { e.stopPropagation(); onSessionDelete(s.id); }}><IconTrash size={14} /></button>
         </div>
       </div>
@@ -114,10 +126,18 @@ export default function Sidebar({
 
   return (
     <div className="sidebar">
+      <section className="workspace-picker" aria-label="品牌空间">
+        <label>品牌空间<input className="field" aria-label="搜索品牌" placeholder="搜索品牌" value={brandSearch} onChange={e=>setBrandSearch(e.target.value)}/></label>
+        <select className="field" aria-label="切换品牌" value={brandId} onChange={e=>onBrandChange(e.target.value)}>
+          {brands.filter(b=>(archivedBrands||!b.archived||b.id===brandId)&&(!brandSearch||b.name.includes(brandSearch)||b.id===brandId)).map(b=><option key={b.id} value={b.id}>{b.name}{b.archived?'（已归档）':''}</option>)}
+        </select>
+        <label><input type="checkbox" checked={archivedBrands} onChange={e=>setArchivedBrands(e.target.checked)}/>显示归档品牌</label>
+        <button className="btn btn-sm" onClick={onNewBrand}>＋ 新建品牌</button>
+      </section>
       <div className="sidebar-header">
         <div className="sidebar-logo">
-          <img className="sidebar-logo-icon" src="./static/easel-icon-transparent.png" alt="" />
-          <h1>Easel</h1>
+          <img className="sidebar-logo-icon" src="./static/lumi-panda.png" alt="" />
+          <h1>Lumi</h1>
           <ThemeToggle />
         </div>
         <select
@@ -154,7 +174,7 @@ export default function Sidebar({
       <div className="sidebar-section">
         <div className="sidebar-section-header">
           <span className="sidebar-section-title">对话</span>
-          <button className="new-chat-btn" onClick={onNewChat} title="新建对话">
+          <button className="new-chat-btn" disabled={readOnly} onClick={onNewChat} title="新建对话">
             <IconNewChat size={13} /> 新对话
           </button>
         </div>

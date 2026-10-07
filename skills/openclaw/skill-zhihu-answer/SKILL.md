@@ -174,7 +174,7 @@ cd <项目根> && python skills/openclaw/skill-publish-log/scripts/log.py record
 | header 遮挡 | 已通过 dispatch_event 三策略绕过 |
 | 发布按钮视口外 | 已通过 JS 遍历 + scrollIntoView 绕过 |
 | 反爬风控 | 用 `--disable-blink-features=AutomationControlled`；发布间隔 ≥ 30s |
-| 登录态 | 读 `~/.easel-browser-profiles/ZhihuProfile`；未登录时输出 `未登录知乎` 并退出 |
+| 登录态 | 读 `~/.lumi-browser-profiles/ZhihuProfile`；未登录时输出 `未登录知乎` 并退出 |
 
 ---
 

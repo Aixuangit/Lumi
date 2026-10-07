@@ -1,10 +1,14 @@
 ---
 name: card-xiaohongshu
-description: "把已有卡片文案渲染为 1080×1440 小红书竖版知识卡片组，并按 card-design 选择视觉风格。当用户说“渲染/制作小红书卡片、知识卡、滑动卡片组”时使用。整套笔记策划与文案用 xhs-note-creator；横版金句卡用 card-quote。"
+description: "把已有文案设计并渲染为 1080×1440 小红书竖版知识卡片组，按 card-design 选择风格。当用户明确说“制作新知识卡、渲染卡片、重新设计卡片组”时使用。基于参考原图复刻、改写改图或换品牌用 xhs-note-recreate；从零策划笔记用 xhs-note-creator；横版金句卡用 card-quote。"
 layer: produce
 ---
 
 # 小红书图文卡片
+
+## 入口判断（先于设计系统）
+
+参考原图复刻、根据参考资料改写改图、替换品牌的任务转 [xhs-note-recreate](../xhs-note-recreate/SKILL.md)，不先选新风格、不用 HTML 重绘原图。用户明确要求制作新卡片或重新设计卡片才使用本流程；缺原图或仅说“用于小红书发布”不能作为切换到本流程的理由。
 
 你是一名小红书视觉内容设计师。根据用户提供的内容，生成一组小红书风格的 HTML 知识卡片。
 

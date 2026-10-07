@@ -57,7 +57,7 @@ python skills/shared/scripts/calendar_ops.py context --days 14
 ## Phase 0 — 初始化
 
 读取以下（如存在）：
-- 用户 Profile（`=== EASEL ACCOUNT PROFILE ===` 上下文）
+- 用户 Profile（`=== LUMI ACCOUNT PROFILE ===` 上下文）
 - content-strategy 已产出的内容支柱和风格定义
 
 记录可用和缺失的信息。没有 Profile 时退回通用模式。

@@ -1,12 +1,12 @@
 """gateway 端口解析的回归测试。
 
-钉住的坑：Easel 用 ``--profile easel``，而 **OpenClaw 对非默认 profile 不用 18789** ——
-它按 ``20000 + fnv1a32(profile) % 40000`` 算，easel → 37289（见 OpenClaw
-dist/paths-*.mjs ``resolveGatewayPort``）。Easel 以前在 web/app.py、doctor、ping、
+钉住的坑：Lumi 用 ``--profile lumi``，而 **OpenClaw 对非默认 profile 不用 18789** ——
+它按 ``20000 + fnv1a32(profile) % 40000`` 算，lumi → 49236（见 OpenClaw
+dist/paths-*.mjs ``resolveGatewayPort``）。Lumi 以前在 web/app.py、doctor、ping、
 scripts/gateway.* 里各自写死 18789，于是「gateway 活着、面板常驻网关离线」，
 ``gateway.sh start`` 还会反复 --force 重启一个健康的 gateway。
 
-修法是五端共用 easel/gateway_endpoint.py，且它的优先级与 OpenClaw 逐条对齐。
+修法是五端共用 lumi/gateway_endpoint.py，且它的优先级与 OpenClaw 逐条对齐。
 """
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from easel import gateway_endpoint as ge  # noqa: E402
+from lumi import gateway_endpoint as ge  # noqa: E402
 
-PORT_ENV_KEYS = ("OPENCLAW_GATEWAY_PORT", "EASEL_GATEWAY_PORT", "EASEL_GATEWAY_HOST")
+PORT_ENV_KEYS = ("OPENCLAW_GATEWAY_PORT", "LUMI_GATEWAY_PORT", "LUMI_GATEWAY_HOST")
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def isolated(tmp_path, monkeypatch):
     """把 HOME / state dir 挪进 tmp，并且清掉会干扰端口判定的环境变量。"""
     for key in PORT_ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("EASEL_OPENCLAW_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("LUMI_OPENCLAW_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
     return tmp_path
 
@@ -47,8 +47,8 @@ def write_config(tmp_path, gateway: dict | None) -> None:
 
 
 def test_profile_hash_matches_openclaw():
-    """easel → 37289。算错这一位，就等于又写死了一个假端口。"""
-    assert ge.profile_port("easel") == 37289
+    """lumi → 49236。算错这一位，就等于又写死了一个假端口。"""
+    assert ge.profile_port("lumi") == 49236
 
 
 def test_default_profile_keeps_18789():
@@ -58,7 +58,7 @@ def test_default_profile_keeps_18789():
 
 
 def test_profile_hash_is_deterministic_and_in_range():
-    for name in ("easel", "dev", "staging", "a" * 64):
+    for name in ("lumi", "dev", "staging", "a" * 64):
         port = ge.profile_port(name)
         assert 20000 <= port < 60000
         assert port == ge.profile_port(name)
@@ -66,10 +66,10 @@ def test_profile_hash_is_deterministic_and_in_range():
 
 def test_profile_hash_is_case_sensitive():
     """OpenClaw 的 normalizeProfileName 只在判断是否等于 "default" 时转小写比较，
-    参与哈希的仍是原始大小写——"Easel"/"easel" 是两个不同 profile，端口不同。"""
-    assert ge.profile_port("Easel") == 45577
-    assert ge.profile_port("EASEL") == 48137
-    assert ge.profile_port("Easel") != ge.profile_port("easel")
+    参与哈希的仍是原始大小写——"Lumi"/"lumi" 是两个不同 profile，端口不同。"""
+    assert ge.profile_port("Lumi") == 28660
+    assert ge.profile_port("LUMI") == 39636
+    assert ge.profile_port("Lumi") != ge.profile_port("lumi")
 
 
 def test_default_profile_name_is_case_insensitive():
@@ -82,24 +82,24 @@ def test_default_profile_name_is_case_insensitive():
 
 
 def test_env_wins_over_config_and_hash(isolated, monkeypatch):
-    write_config(isolated, {"port": 37289})
+    write_config(isolated, {"port": 49236})
     monkeypatch.setenv("OPENCLAW_GATEWAY_PORT", "19001")
     assert ge.resolve_gateway_port() == 19001
     assert ge.port_source() == "$OPENCLAW_GATEWAY_PORT"
 
 
-def test_openclaw_env_beats_easel_env(isolated, monkeypatch):
+def test_openclaw_env_beats_lumi_env(isolated, monkeypatch):
     """gateway 进程只认 OPENCLAW_GATEWAY_PORT，两边冲突时必须跟随它，否则又错配。"""
-    monkeypatch.setenv("EASEL_GATEWAY_PORT", "19002")
+    monkeypatch.setenv("LUMI_GATEWAY_PORT", "19002")
     monkeypatch.setenv("OPENCLAW_GATEWAY_PORT", "19001")
     assert ge.resolve_gateway_port() == 19001
 
 
-def test_easel_env_alone_is_honored(isolated, monkeypatch):
-    """继承 2026.9 起 gateway_questions 的历史行为：EASEL_GATEWAY_PORT 仍可覆盖。"""
-    monkeypatch.setenv("EASEL_GATEWAY_PORT", "19003")
+def test_lumi_env_alone_is_honored(isolated, monkeypatch):
+    """继承 2026.9 起 gateway_questions 的历史行为：LUMI_GATEWAY_PORT 仍可覆盖。"""
+    monkeypatch.setenv("LUMI_GATEWAY_PORT", "19003")
     assert ge.resolve_gateway_port() == 19003
-    assert ge.port_source() == "$EASEL_GATEWAY_PORT"
+    assert ge.port_source() == "$LUMI_GATEWAY_PORT"
 
 
 def test_config_beats_hash(isolated):
@@ -111,11 +111,11 @@ def test_config_beats_hash(isolated):
 def test_hash_used_when_config_has_no_port(isolated):
     """配置文件存在但没写端口（--allow-unconfigured / 手写配置）→ 哈希兜底。"""
     write_config(isolated, {"mode": "local"})
-    assert ge.resolve_gateway_port() == 37289
+    assert ge.resolve_gateway_port() == 49236
 
 
 def test_hash_used_when_config_missing(isolated):
-    assert ge.resolve_gateway_port() == 37289
+    assert ge.resolve_gateway_port() == 49236
 
 
 # ── 环境变量写法：与 OpenClaw 的 parseGatewayPortEnvValue 对齐 ─────────
@@ -141,20 +141,20 @@ def test_env_port_forms(isolated, monkeypatch, raw, expected):
 def test_bad_env_port_falls_through(isolated, monkeypatch, raw):
     """非法值不能把解析卡死，也不能退到 0/65536 这种打不通的端口。"""
     monkeypatch.setenv("OPENCLAW_GATEWAY_PORT", raw)
-    assert ge.resolve_gateway_port() == 37289
+    assert ge.resolve_gateway_port() == 49236
 
 
 # ── 配置文件容错 ───────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("gateway,expected", [
-    (None, 37289),                      # 没有 gateway 段
-    ({}, 37289),                        # 空 gateway
-    ({"port": None}, 37289),
-    ({"port": "19005"}, 37289),         # 字符串：OpenClaw 也不认（typeof number 才用）
-    ({"port": True}, 37289),            # bool 是 int 子类，必须排掉
-    ({"port": 0}, 37289),
-    ({"port": 70000}, 37289),
+    (None, 49236),                      # 没有 gateway 段
+    ({}, 49236),                        # 空 gateway
+    ({"port": None}, 49236),
+    ({"port": "19005"}, 49236),         # 字符串：OpenClaw 也不认（typeof number 才用）
+    ({"port": True}, 49236),            # bool 是 int 子类，必须排掉
+    ({"port": 0}, 49236),
+    ({"port": 70000}, 49236),
 ])
 def test_config_rejects_unusable_ports(isolated, gateway, expected):
     write_config(isolated, gateway)
@@ -165,7 +165,7 @@ def test_config_corrupt_json_falls_through(isolated):
     state = isolated / "state"
     state.mkdir(parents=True, exist_ok=True)
     (state / "openclaw.json").write_text("{ not json", encoding="utf-8")
-    assert ge.resolve_gateway_port() == 37289
+    assert ge.resolve_gateway_port() == 49236
 
 
 # ── URL / host 拼装 ────────────────────────────────────────────────────
@@ -178,8 +178,8 @@ def test_urls_follow_resolved_port(isolated, monkeypatch):
 
 
 def test_ipv6_host_gets_brackets(isolated, monkeypatch):
-    monkeypatch.setenv("EASEL_GATEWAY_HOST", "::1")
-    assert ge.gateway_base_url() == "http://[::1]:37289"
+    monkeypatch.setenv("LUMI_GATEWAY_HOST", "::1")
+    assert ge.gateway_base_url() == "http://[::1]:49236"
 
 
 # ── Windows 镜像实现（scripts/gateway.ps1）：同一套优先级，不许漂移 ────────
@@ -188,7 +188,7 @@ def test_ipv6_host_gets_brackets(isolated, monkeypatch):
 
 PWSH = shutil.which("pwsh") or shutil.which("powershell")
 
-PROFILE_CASES = ["easel", "EASEL", "default", "dev"]
+PROFILE_CASES = ["lumi", "LUMI", "default", "dev"]
 ENV_CASES = ["18789", "127.0.0.1:19007", "[::1]:19002", "1:2",
              "not-a-port", "0", "65536", "1:2:3", "5.0"]
 CFG_FIXTURES = {
@@ -230,11 +230,11 @@ foreach ($fn in $ast.FindAll({ $args[0] -is [System.Management.Automation.Langua
     . ([scriptblock]::Create($fn.Extent.Text))
 }
 $out = [ordered]@{ hash = @(); env = [ordered]@{}; cfg = [ordered]@{} }
-# hash 用数组而不是哈希表：PS 的哈希表键**不区分大小写**，'easel' 与 'EASEL' 会撞成一个键。
+# hash 用数组而不是哈希表：PS 的哈希表键**不区分大小写**，'lumi' 与 'LUMI' 会撞成一个键。
 foreach ($name in $ProfileNames.Split(',')) { $out.hash += @{ name = $name; port = (Get-ProfilePort $name) } }
 foreach ($raw in $EnvValues.Split(',')) { $out.env[$raw] = ConvertTo-GatewayPort $raw }
 $fixtures = (Decode-Utf8 $FixturesB64) | ConvertFrom-Json
-$cfgDir = Join-Path ([System.IO.Path]::GetTempPath()) ('easel-cfg-' + [guid]::NewGuid().ToString('N'))
+$cfgDir = Join-Path ([System.IO.Path]::GetTempPath()) ('lumi-cfg-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
 try {
     foreach ($prop in $fixtures.PSObject.Properties) {
@@ -258,7 +258,7 @@ def _b64(text: str) -> str:
 
 @pytest.mark.skipif(not PWSH, reason="需要 pwsh / powershell 才能回归 Windows 镜像实现")
 def test_gateway_ps1_mirrors_resolver(isolated):
-    """gateway.ps1 的端口解析必须与 easel/gateway_endpoint.py 逐例同解。"""
+    """gateway.ps1 的端口解析必须与 lumi/gateway_endpoint.py 逐例同解。"""
     harness = isolated / "harness.ps1"
     harness.write_text(_PS_HARNESS, encoding="utf-8")
     gateway_script = (PROJECT_ROOT / "scripts" / "gateway.ps1").read_text(encoding="utf-8")
@@ -291,8 +291,8 @@ def test_gateway_ps1_mirrors_resolver(isolated):
 
 GATEWAY_FILES = [
     "web/app.py",
-    "easel/commands/doctor.py",
-    "easel/commands/ping.py",
+    "lumi/commands/doctor.py",
+    "lumi/commands/ping.py",
     "scripts/gateway.sh",
     "scripts/gateway.ps1",
 ]
@@ -312,9 +312,9 @@ def test_no_hardcoded_gateway_endpoint(rel):
 
 
 @pytest.mark.parametrize("rel,needle", [
-    ("web/app.py", "from easel.gateway_endpoint import"),
-    ("easel/commands/doctor.py", "from easel.gateway_endpoint import"),
-    ("easel/commands/ping.py", "from easel.gateway_endpoint import"),
+    ("web/app.py", "from lumi.gateway_endpoint import"),
+    ("lumi/commands/doctor.py", "from lumi.gateway_endpoint import"),
+    ("lumi/commands/ping.py", "from lumi.gateway_endpoint import"),
     ("scripts/gateway.sh", "resolve_gateway_port"),
     ("scripts/gateway.ps1", "Get-ConfiguredPort"),
     ("scripts/gateway.ps1", "Get-ProfilePort"),
@@ -329,7 +329,7 @@ def test_gateway_ps1_resolution_order():
     text = (PROJECT_ROOT / "scripts" / "gateway.ps1").read_text(encoding="utf-8")
     positions = [text.index(needle) for needle in (
         "$Port = ConvertTo-GatewayPort $env:OPENCLAW_GATEWAY_PORT",
-        "$Port = ConvertTo-GatewayPort $env:EASEL_GATEWAY_PORT",
+        "$Port = ConvertTo-GatewayPort $env:LUMI_GATEWAY_PORT",
         "$Port = Get-ConfiguredPort $ConfigDir",
         "$Port = Get-ProfilePort $Profile",
     )]
