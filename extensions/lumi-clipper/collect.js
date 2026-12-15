@@ -1,7 +1,7 @@
 import {request} from './client.js';
 const $=id=>document.getElementById(id);const key=location.hash.slice(1);const data=(await chrome.storage.session.get(key))[key];let existing;let saved=false;
 $('options').onclick=()=>chrome.runtime.openOptionsPage();
-const runningVersion=chrome.runtime.getManifest().version;$('captureSummary').textContent='采集插件 v'+runningVersion+(runningVersion!=='0.1.2'?' · 请重新加载插件以启用小红书图文采集':'');
+const runningVersion=chrome.runtime.getManifest().version;$('captureSummary').textContent='采集插件 v'+runningVersion+(runningVersion!=='0.2.0'?' · 请重新加载插件以启用小红书图文采集':'');
 if(!data||data.error){$('status').textContent=data?.error||'采集预览已过期，请重新采集';$('save').disabled=true;
  if(data?.sourceUrl){$('sourceUrl').value=data.sourceUrl;$('title').value=data.title||'来源链接';$('linkOnly').hidden=false;}
  if(data?.platform==='xiaohongshu')$('retryCapture').hidden=false;

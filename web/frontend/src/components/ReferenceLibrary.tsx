@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PageTitle from './PandaDecor';
+import LibraryDropZone, { readLibraryFile } from './LibraryDropZone';
 import MediaLightbox from './MediaLightbox';
 import { fetchReferences, fetchReference, saveReference, referenceAction, referenceTaskAction, uploadReference, downloadReference, referenceMediaUrl, fetchReferencePairs, pairReferenceExtension, revokeReferencePair } from '../lib/api';
 import type { ReferenceItem, ReferenceInput, ReferencePair, OutputNode } from '../lib/api';
@@ -24,6 +25,14 @@ export default function ReferenceLibrary({ onQuote, onBrandCreate, picker=false 
  },[items,load]);
  useEffect(()=>{setDetail(prev=>prev ? items.find(i=>i.id===prev.id)||prev : prev);},[items]);
  const operation=async(fn:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await fn();await load();}catch(e){report(e);}finally{setBusy(false);}};
+ const importFiles=async(files:File[])=>{if(!files.length)return;await operation(async()=>{
+  const failures:string[]=[];let count=0;
+  for(const file of files){let created:ReferenceItem|undefined;try{const item=await readLibraryFile(file);
+   created=await saveReference({...blank,title:item.title,body:item.body,kind:item.text?'excerpt':'image'});
+   if(!item.text)await uploadReference(created.id,file);count++;
+  }catch(e){if(created){try{await referenceAction(created.id,'trash');}catch{/* Keep a visible record if cleanup fails. */}}failures.push(`${file.name}：${e instanceof Error?e.message:'导入失败'}`);}}
+  if(failures.length)setError(`已导入 ${count} 个文件；${failures.join('；')}`);
+ });};
  const open=async(id:string)=>{setPreview(null);setError('');try{setDetail(await fetchReference(id));}catch(e){report(e);}};
  const submit=async(id?:string)=>{
   if(!edit)return;setBusy(true);setError('');
@@ -33,7 +42,8 @@ export default function ReferenceLibrary({ onQuote, onBrandCreate, picker=false 
  const quote=async()=>{if(selected.length>10){setError('每次最多引用 10 份资料，请减少选择');return;}try{const chosen=await Promise.all(selected.map(fetchReference));onQuote(chosen);}catch(e){report(e);}};
  const files:OutputNode[]=(detail?.media||[]).map(m=>({type:'file',name:m.name,path:m.id,kind:m.mime.startsWith('video/')?'video':'image'}));
  return <div className={`page-scroll reference-page ${picker?'reference-picker':''}`}>
-  {!picker&&<><PageTitle>资料库</PageTitle><p className="page-subtitle">采集参考资料，保留来源，选中后引用创作。这里的收藏不会直接发布。</p></>}
+  {!picker&&<><PageTitle>文案资料库</PageTitle><p className="page-subtitle">拖入文案、Markdown 或图片，保存后选中“引用创作”，即可用于对话。</p></>}
+  {!trash&&<LibraryDropZone label="把文案文件或参考图片拖到这里" busy={busy} onFiles={files=>void importFiles(files)}/>}
   <div className="reference-toolbar">{onBrandCreate&&!trash&&<button className="btn btn-primary btn-sm" disabled={!selected.length||busy} onClick={()=>void operation(async()=>{if(selected.length>10)throw new Error('每次最多选择 10 份参考资料');onBrandCreate(await Promise.all(selected.map(fetchReference)));})}>按品牌创作（{selected.length}）</button>}<button className="btn btn-sm" onClick={()=>void load()}>刷新资料</button>
    <input className="field" aria-label="搜索资料" placeholder="搜索标题、正文、备注或标签" value={query} onChange={e=>setQuery(e.target.value)}/>
    <select className="field" aria-label="资料类型" value={kind} onChange={e=>setKind(e.target.value)}><option value="">全部类型</option>{Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
@@ -53,7 +63,7 @@ export default function ReferenceLibrary({ onQuote, onBrandCreate, picker=false 
    <small>{item.media.length} 个本地素材 {item.tasks.length>0&&` · ${states[item.tasks.at(-1)!.state]}`}</small>
    <div className="reference-actions"><button className="btn btn-sm" onClick={()=>void open(item.id)}>预览资料</button><button className="btn btn-sm" disabled={busy} onClick={()=>void operation(()=>referenceAction(item.id,trash?'restore':'trash'))}>{trash?'恢复':'移入回收站'}</button></div>
   </article>)}</div>
-  {!items.length&&<div className="empty-state"><h3>{trash?'回收站为空':'还没有匹配的资料'}</h3><p>使用采集插件保存网页，或新建一份参考资料。</p></div>}
+  {!items.length&&<div className="empty-state"><h3>{trash?'回收站为空':'还没有匹配的资料'}</h3><p>拖入 Markdown、TXT 或图片，也可以采集网页或新建资料。</p></div>}
   {detail&&!edit&&<div className="overlay" onClick={e=>{if(e.target===e.currentTarget)setDetail(null);}}><div className="modal reference-detail" role="dialog" aria-modal="true" aria-label="资料详情">
    <div className="reference-heading"><h3>{detail.title}</h3><button className="btn btn-sm" onClick={()=>setDetail(null)}>关闭</button></div>
    <p className="reference-meta">{detail.author} · {new Date(detail.capturedAt*1000).toLocaleString()} · {labels[detail.kind]}</p>

@@ -33,6 +33,7 @@ interface SidebarProps {
   onSessionArchive: (id: string, archived: boolean) => void;
   onNewChat: () => void;
   gatewayStatus: string;
+  agentRuntime?: string;
   onOpenSettings: () => void;
 }
 
@@ -42,8 +43,8 @@ const NAV: { page: Page; Icon: ComponentType<{ size?: number }>; label: string }
   { page: 'chat', Icon: IconChat, label: '对话' },
   { page: 'skills', Icon: IconSkills, label: '技能库' },
   { page: 'outputs', Icon: IconOutputs, label: '内容库' },
-  { page: 'references', Icon: IconReferences, label: '资料库' },
-  { page: 'brands', Icon: IconProfile, label: '品牌' },
+  { page: 'references', Icon: IconReferences, label: '文案资料库' },
+  { page: 'brands', Icon: IconProfile, label: '品牌与产品库' },
   { page: 'brand-studio', Icon: IconSkills, label: '品牌创作' },
   { page: 'accounts', Icon: IconAccounts, label: '账号' },
   { page: 'profile', Icon: IconProfile, label: '画像' },
@@ -66,6 +67,7 @@ export default function Sidebar({
   onSessionArchive,
   onNewChat,
   gatewayStatus,
+  agentRuntime = 'openclaw',
   onOpenSettings,
 }: SidebarProps) {
   const readOnly=!!brands.find(b=>b.id===brandId)?.archived;
@@ -126,14 +128,6 @@ export default function Sidebar({
 
   return (
     <div className="sidebar">
-      <section className="workspace-picker" aria-label="品牌空间">
-        <label>品牌空间<input className="field" aria-label="搜索品牌" placeholder="搜索品牌" value={brandSearch} onChange={e=>setBrandSearch(e.target.value)}/></label>
-        <select className="field" aria-label="切换品牌" value={brandId} onChange={e=>onBrandChange(e.target.value)}>
-          {brands.filter(b=>(archivedBrands||!b.archived||b.id===brandId)&&(!brandSearch||b.name.includes(brandSearch)||b.id===brandId)).map(b=><option key={b.id} value={b.id}>{b.name}{b.archived?'（已归档）':''}</option>)}
-        </select>
-        <label><input type="checkbox" checked={archivedBrands} onChange={e=>setArchivedBrands(e.target.checked)}/>显示归档品牌</label>
-        <button className="btn btn-sm" onClick={onNewBrand}>＋ 新建品牌</button>
-      </section>
       <div className="sidebar-header">
         <div className="sidebar-logo">
           <img className="sidebar-logo-icon" src="./static/lumi-panda.png" alt="" />
@@ -147,7 +141,7 @@ export default function Sidebar({
             if (e.target.value === '__new__') { onNewProfile(); return; }
             onPersonaChange(e.target.value);
           }}
-          disabled={activeSessionHasMessages}
+          aria-label="当前创作画像"
           title={activeSessionHasMessages ? '当前对话已绑定画像，切换画像将新建对话' : '选择用户画像'}
         >
           <option value="">通用模式</option>
@@ -157,6 +151,15 @@ export default function Sidebar({
           <option value="__new__">+ 新建画像…</option>
         </select>
       </div>
+
+      <section className="workspace-picker" aria-label="品牌空间">
+        <label>品牌空间<input className="field" aria-label="搜索品牌" placeholder="搜索品牌" value={brandSearch} onChange={e=>setBrandSearch(e.target.value)}/></label>
+        <select className="field" aria-label="切换品牌" value={brandId} onChange={e=>onBrandChange(e.target.value)}>
+          {brands.filter(b=>(archivedBrands||!b.archived||b.id===brandId)&&(!brandSearch||b.name.includes(brandSearch)||b.id===brandId)).map(b=><option key={b.id} value={b.id}>{b.name}{b.archived?'（已归档）':''}</option>)}
+        </select>
+        <label><input type="checkbox" checked={archivedBrands} onChange={e=>setArchivedBrands(e.target.checked)}/>显示归档品牌</label>
+        <button className="btn btn-sm" onClick={onNewBrand}>＋ 新建品牌</button>
+      </section>
 
       <nav className="sidebar-nav">
         {NAV.map(({ page, Icon, label }) => (
@@ -194,9 +197,9 @@ export default function Sidebar({
       <div className="sidebar-status">
         <span className={`status-dot ${gatewayStatus === 'connected' ? '' : 'offline'}`} />
         {gatewayStatus === 'connected'
-          ? '网关已连接'
+          ? (agentRuntime === 'openclaw' ? '网关已连接' : `${agentRuntime === 'codex' ? 'Codex' : 'OpenCode'} 已就绪`)
           : gatewayStatus === 'disconnected'
-            ? '网关离线'
+            ? (agentRuntime === 'openclaw' ? '网关离线' : '执行引擎未就绪')
             : '连接中…'}
         <button className="settings-gear" onClick={onOpenSettings} title="设置（模型 · 环境 · 更多）">
           <IconGear size={13} /> 设置

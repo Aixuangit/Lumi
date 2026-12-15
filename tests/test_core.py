@@ -427,6 +427,30 @@ def test_persona_prefix_scopes_memory_to_selected_profile(tmp_path, monkeypatch)
     assert "不要使用工作区全局 MEMORY.md" in prefix
 
 
+def test_persona_prompt_includes_saved_content_and_refreshes(tmp_path, monkeypatch):
+    monkeypatch.setattr(persona, "PROFILES_DIR", tmp_path)
+    for name, content in (("账号A", "只写家常菜，禁止虚构价格"), ("账号B", "仅写数码")):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "identity.md").write_text(content, encoding="utf-8")
+    first = persona.chat_turn_message("帮我写文案", "账号A")
+    assert "只写家常菜，禁止虚构价格" in first
+    assert "仅写数码" not in first
+    (tmp_path / "账号A" / "identity.md").write_text("只写低糖烘焙", encoding="utf-8")
+    second = persona.chat_turn_message("再写一篇", "账号A")
+    assert "只写低糖烘焙" in second
+    assert "只写家常菜" not in second
+    assert "<current_profile>" not in persona.chat_turn_message("通用创作", None)
+
+
+def test_persona_rejects_path_as_profile_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(persona, "PROFILES_DIR", tmp_path / "profiles")
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "identity.md").write_text("不应读取", encoding="utf-8")
+    assert persona.persona_prefix("..") == ""
+    assert persona.load_profile_text("..") == ""
+
+
 def test_persona_gate_low_score_warns_but_never_blocks_publish():
     assert classify_persona_score(100, 80, 50) == "pass"
     assert classify_persona_score(79, 80, 50) == "warn"

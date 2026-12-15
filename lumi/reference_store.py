@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from fastapi import HTTPException
+from .media_store import MediaStore
 
 OWNER = 'local'
 MAX_TEXT = 2 * 1024 * 1024
@@ -47,11 +48,13 @@ def source_url(value: str) -> str:
 def note_identity(url):
     p=urlsplit(url)
     if (p.hostname or '').lower() not in ('www.xiaohongshu.com','xiaohongshu.com'):return ''
-    match=re.search(r'/(?:explore|discovery/item|user/profile/[0-9a-f]{24})/([0-9a-f]{24})(?:/|$)',p.path)
+    match=re.search(r'/(?:explore|search_result|discovery/item|user/profile/[0-9a-f]{24})/([0-9a-f]{24})(?:/|$)',p.path)
     return 'xiaohongshu:'+match[1] if match else ''
 
 class ReferenceStore:
-    def __init__(self, root: Path): self.root=root; self.db_path=root/'references.sqlite3'
+    def __init__(self, root: Path):
+        self.root=root; self.db_path=root/'references.sqlite3'
+        self.media_store = MediaStore(root.resolve().parent/'media')
     @contextmanager
     def db(self):
         self.root.mkdir(parents=True,exist_ok=True)
@@ -162,6 +165,8 @@ class ReferenceStore:
         for p in self.root.glob('media/*.part'):p.unlink(missing_ok=True)
     def add_media(self,ref,path,mime,name):
         id=path.stem
+        obj = self.media_store.ingest(path, kind='reference', owner=ref)
+        self.media_store.alias(path, obj)
         with self.db() as db:
             self._row(db,ref,False)
             db.execute('INSERT INTO media VALUES(?,?,?,?,?)',(id,ref,path.name,mime,name))
@@ -171,7 +176,11 @@ class ReferenceStore:
             r=db.execute('SELECT * FROM media WHERE id=?',(id,)).fetchone()
             if not r:raise HTTPException(404,'素材不存在')
             self._row(db,r['ref'],False)
-        p=(self.root/'media'/r['path']).resolve();root=(self.root/'media').resolve()
+        candidate=self.root/'media'/r['path'];root=(self.root/'media').resolve()
+        if Path(r['path']).name != r['path']:raise HTTPException(404,'素材文件不存在')
+        alias=self.media_store.resolve_alias(candidate)
+        if alias:return alias,dict(r)
+        p=candidate.resolve()
         if p.parent!=root or not p.is_file():raise HTTPException(404,'素材文件不存在')
         return p,dict(r)
     def snapshot(self,session,ids):

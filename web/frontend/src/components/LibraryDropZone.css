@@ -1,0 +1,1 @@
+.library-drop-zone{border:2px dashed var(--border);border-radius:16px;padding:22px;text-align:center;margin:18px 0;background:var(--surface-2)}.library-drop-zone.is-over{border-color:var(--accent-start);background:var(--accent-soft)}.library-drop-zone p{font-size:13px;color:var(--text-secondary);margin:8px 0 14px}

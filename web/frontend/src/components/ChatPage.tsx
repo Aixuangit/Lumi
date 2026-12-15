@@ -1,11 +1,12 @@
 import { PandaSticker } from './PandaDecor';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { ReferencePicker } from './ReferenceLibrary';
 import { snapshotReferences } from '../lib/api';
 import type { ReferenceSnapshot } from '../lib/api';
 import MessageBubble from './MessageBubble';
 import QuestionCards from './QuestionCards';
 import BrushEntry from './BrushEntry';
+import BrandAssetPicker from './BrandAssetPicker';
 import type { ChatSession, ChatMessage, StreamState } from '../lib/store';
 import { uploadFiles, adoptOversize, fetchChatModels, selectChatModel } from '../lib/api';
 import type { UploadedFile } from '../lib/api';
@@ -13,6 +14,8 @@ import { IconArrowUp, IconStop, IconPlus, IconFile } from './icons';
 
 interface ChatPageProps {
   readOnly?: boolean;
+  personaExists: boolean;
+  onOpenProfile: () => void;
   session: ChatSession;
   stream?: StreamState;          // 进行中的流式态（来自 App，切页也不丢）
   onSend: (displayText: string, attachments?: UploadedFile[], references?: ReferenceSnapshot[]) => void;
@@ -42,8 +45,9 @@ function greeting(): string {
   return `${g}，想创作点什么？`;
 }
 
-export default function ChatPage({readOnly=false, session, stream, onSend, onStop, onResend, onQuestionAnswered, onModelChange, onReferencesChange }: ChatPageProps) {
+export default function ChatPage({readOnly=false, personaExists, onOpenProfile, session, stream, onSend, onStop, onResend, onQuestionAnswered, onModelChange, onReferencesChange }: ChatPageProps) {
   const [referencePicker, setReferencePicker] = useState(false);
+  const [brandAssetPicker, setBrandAssetPicker] = useState(false);
   const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [referenceError, setReferenceError] = useState('');
   const [input, setInput] = useState('');
@@ -54,12 +58,12 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
   const [modelError, setModelError] = useState('');
   useEffect(() => {
     let cancelled = false;
-    fetchChatModels().then(data => {
+    fetchChatModels(session.id).then(data => {
       if (!cancelled) {setModels(data.models); setDefaultModel(data.defaultModel);}
     }).catch(() => {if (!cancelled) setModelError('模型列表加载失败，请刷新重试');})
       .finally(() => {if (!cancelled) setModelLoading(false);});
     return () => {cancelled = true;};
-  }, []);
+  }, [session.id]);
   const changeModel = async (model: string) => {
     setModelChanging(true); setModelError('');
     try { await selectChatModel(session.id, model); onModelChange(model); }
@@ -71,7 +75,9 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [maxMb, setMaxMb] = useState(50);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const followBottomRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isComposingRef = useRef(false);
@@ -123,9 +129,30 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
   };
   const removeAttachment = (path: string) => setAttachments((a) => a.filter((x) => x.path !== path));
 
-  useEffect(() => {
-    if (!isEmpty) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [session.messages, stream?.content, stream?.thinking, stream?.activity, stream?.stillWorking, isEmpty]);
+  const followBottom = () => {
+    const el = messagesRef.current;
+    if (el && followBottomRef.current) el.scrollTop = el.scrollHeight;
+  };
+
+  // Only follow new output while the reader is at the bottom. Avoid smooth
+  // scrolling: successive stream updates would keep restarting the animation.
+  useLayoutEffect(() => {
+    followBottom();
+  }, [session.messages, stream?.content, stream?.thinking, stream?.activity, stream?.stillWorking, stream?.questions, isEmpty]);
+
+  useLayoutEffect(() => {
+    const thread = threadRef.current;
+    const el = messagesRef.current;
+    if (!thread || !el) return;
+    // Images, expanded details and viewport changes can resize the thread
+    // independently of the stream props.
+    const observer = new ResizeObserver(() => {
+      if (followBottomRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(thread);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isEmpty]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -141,6 +168,7 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
     setSnapshotBusy(true); setReferenceError('');
     try {
       const references = session.referenceDraft?.length ? await snapshotReferences(session.id, session.referenceDraft.map(r=>r.id)) : [];
+      followBottomRef.current = true;
       onSend(trimmed, attachments, references);
       setInput(''); setAttachments([]);
     } catch(e) {setReferenceError(e instanceof Error ? e.message : '引用资料失败');}
@@ -164,6 +192,7 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
       onDrop={onDrop}>
       {!!session.referenceDraft?.length && <div className="composer-attachments">{session.referenceDraft.map(r=><span className="attach-chip" key={r.id}>📚 {r.title}<button aria-label="移除引用" onClick={()=>onReferencesChange(session.referenceDraft!.filter(x=>x.id!==r.id))}>×</button></span>)}</div>}
       {referenceError && <p role="alert">{referenceError}</p>}
+      {brandAssetPicker && <BrandAssetPicker brandId={session.brandId} sessionId={session.id} onBusyChange={setUploading} onClose={()=>setBrandAssetPicker(false)} onPick={files=>{setAttachments(items=>[...items,...files]);setBrandAssetPicker(false);}}/>}
       {referencePicker && <ReferencePicker onClose={()=>setReferencePicker(false)} onPick={items=>{onReferencesChange(items.map(i=>({id:i.id,title:i.title})));setReferencePicker(false);}} />}
       {attachments.length > 0 && (
         <div className="composer-attachments">
@@ -196,7 +225,8 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
         onChange={(e) => { if (e.target.files) doUpload(e.target.files); e.target.value = ''; }} />
       {modelError && <p className="chat-model-error" role="alert">{modelError}</p>}
       <div className="composer-bar">
-        <button className="composer-attach-btn" disabled={isStreaming || snapshotBusy} onClick={()=>setReferencePicker(true)}>📚 资料</button>
+        <button className="composer-attach-btn" disabled={isStreaming || uploading || snapshotBusy} onClick={()=>setBrandAssetPicker(true)}>产品库</button>
+        <button className="composer-attach-btn" disabled={isStreaming || snapshotBusy} onClick={()=>setReferencePicker(true)}>📚 文案资料库</button>
         <label className="chat-model-picker" title="选择当前对话使用的模型">
           <select aria-label="选择模型" value={session.model || defaultModel}
             disabled={isStreaming || modelChanging || modelLoading || !models.length}
@@ -221,10 +251,18 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
     </div>
   );
 
+  const personaBanner = <div className="chat-persona-banner">
+    <span>{session.persona && personaExists
+      ? `本轮将使用画像「${session.persona}」：定位、风格、受众、平台与红线`
+      : session.persona ? `画像「${session.persona}」已缺失，请重新选择` : '通用模式 · 尚未选择账号画像'}</span>
+    <button className="btn btn-sm" onClick={onOpenProfile}>{session.persona && personaExists ? '查看画像' : '选择画像'}</button>
+  </div>;
+
   // ---- 空态：居中欢迎页 ----
   if (isEmpty) {
     return (
       <div className="chat-page">
+      {personaBanner}
       {session.brandSnapshot&&<p className="workspace-banner" data-testid="brand-snapshot">品牌事实：{session.brandSnapshot.name} · 资料版本 {session.brandSnapshot.version}</p>}
         <div className="chat-hero">
           <div className="chat-hero-brand">
@@ -257,9 +295,13 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
 
   return (
     <div className="chat-page">
+      {personaBanner}
       {session.brandSnapshot&&<p className="workspace-banner" data-testid="brand-snapshot">品牌事实：{session.brandSnapshot.name} · 资料版本 {session.brandSnapshot.version}</p>}
-      <div className="chat-messages">
-        <div className="chat-thread">
+      <div className="chat-messages" ref={messagesRef} onScroll={(e) => {
+        const el = e.currentTarget;
+        followBottomRef.current = el.scrollHeight - el.clientHeight - el.scrollTop <= 32;
+      }}>
+        <div className="chat-thread" ref={threadRef}>
           {displayMessages.map((msg, i) => {
             const isLast = i === displayMessages.length - 1;
             const live = isStreaming && isLast && msg.role === 'assistant';
@@ -304,7 +346,6 @@ export default function ChatPage({readOnly=false, session, stream, onSend, onSto
           {isStreaming && (stream!.questions?.length ?? 0) > 0 && (
             <QuestionCards questions={stream!.questions || []} onDone={(qid) => onQuestionAnswered?.(qid)} />
           )}
-          <div ref={messagesEndRef} />
         </div>
       </div>
 

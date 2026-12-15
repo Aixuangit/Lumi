@@ -28,8 +28,40 @@ export async function request<T>(url: string, options?: RequestInit, brandId: st
 
 export interface StatusResponse {
   gateway: boolean;
+  runtime?: string;
   skills: SkillItem[];
   personas: PersonaItem[];
+}
+
+export interface HarnessSettingsResponse {
+  runtime: string;
+  models: Record<string, string>;
+  sandbox: string;
+  codex_auto_approve: boolean;
+  locked: boolean;
+  agents: { id: string; label: string; protocol: string; installed: boolean; install_hint: string }[];
+}
+
+export function fetchHarnessSettings(): Promise<HarnessSettingsResponse> {
+  return request('/api/settings/harness');
+}
+
+export interface HarnessModel {
+  id: string;
+  label: string;
+  default: boolean;
+}
+
+export function fetchHarnessModels(runtime: string): Promise<{ runtime: string; models: HarnessModel[] }> {
+  return request(`/api/settings/harness/models/${encodeURIComponent(runtime)}`, { method: 'POST' });
+}
+
+export function saveHarnessSettings(runtime: string, model: string, sandbox: string, codexAutoApprove?: boolean): Promise<HarnessSettingsResponse> {
+  return request('/api/settings/harness', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ runtime, model, sandbox, codex_auto_approve: codexAutoApprove }),
+  });
 }
 
 export interface PersonaItem {
@@ -101,6 +133,7 @@ export interface OutputMeta {
 /** 产物树节点：文件或目录（目录带 children，可无限嵌套点开）。 */
 export interface OutputNode {
   brandId?:string;
+  contentCenterUploaded?: boolean;
   name: string;
   type: 'dir' | 'file';
   path: string;              // outputs 下的相对路径，如 "short-drama/监控诡影/episodes/ep01"
@@ -287,8 +320,8 @@ export function fetchOutputs(): Promise<OutputNode[]> {
   return request<OutputNode[]>('/api/outputs');
 }
 
-export function fetchOutputContent(path: string): Promise<OutputContent> {
-  return request<OutputContent>(`/api/output/${path.split('/').map(encodeURIComponent).join('/')}`);
+export function fetchOutputContent(path: string, signal?: AbortSignal): Promise<OutputContent> {
+  return request<OutputContent>(`/api/output/${path.split('/').map(encodeURIComponent).join('/')}`, { signal });
 }
 
 /** 媒体文件（图片/视频/音频/HTML/PDF）的原样 URL，用于 <img>/<video>/iframe/下载。 */
@@ -569,6 +602,7 @@ export function streamChat(
   onHeartbeat?: (note: string) => void,
   referenceSnapshotIds: string[] = [],
   brandId = getWorkspaceBrand(),
+  materialManifestId = '',
 ): AbortController {
   const controller = new AbortController();
   let lastEventId = 0;
@@ -604,7 +638,13 @@ export function streamChat(
         } else if (currentEvent === 'activity' && onActivity) {
           try { onActivity(JSON.parse(data) as string); } catch { onActivity(data); }
         } else if (currentEvent === 'question' && onQuestion) {
-          try { onQuestion(JSON.parse(data) as ChatQuestion); } catch { /* 解析失败忽略 */ }
+          try {
+            const question = JSON.parse(data);
+            if (question && typeof question === 'object' && !Array.isArray(question)
+                && typeof question.id === 'string' && Array.isArray(question.questions)) {
+              onQuestion(question as ChatQuestion);
+            }
+          } catch { /* 解析失败忽略 */ }
         } else if (currentEvent === 'heartbeat') {
           // 防呆心跳：独立于 activity/thinking，仅作「未卡住」提示，不覆盖真实状态。
           if (onHeartbeat) { try { onHeartbeat(JSON.parse(data) as string); } catch { onHeartbeat(data); } }
@@ -656,7 +696,7 @@ export function streamChat(
         const res = first
           ? await fetch(`${BASE}${workspaceUrl("/api/chat/stream", brandId)}`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ message, persona: persona || undefined, sessionId, turnId, attachments, referenceSnapshotIds, brandId }),
+              body: JSON.stringify({ message, persona: persona || undefined, sessionId, turnId, attachments, referenceSnapshotIds, brandId, materialManifestId:materialManifestId||undefined }),
               signal: controller.signal,
             })
           : await fetch(`${BASE}${workspaceUrl(`/api/chat/jobs/${encodeURIComponent(turnId || '')}/stream?after=${lastEventId}`, brandId)}`, {
@@ -884,6 +924,8 @@ export function fetchAvailableModels(
 
 export interface XhsQrTask {
   expiresAt: number;
+  secure: boolean;
+  warning: string;
   options: { address: string; url: string; qr: string }[];
 }
 
@@ -907,7 +949,9 @@ export interface PublishImportPreview {
   media: OutputNode[];
   warnings: string[];
 }
+export type ContentCenterCategory = 'starter' | 'daily';
 export interface PublishImportResult {
+  category?: ContentCenterCategory;
   title: string;
   body: string;
   tags: string;
@@ -920,7 +964,7 @@ export function fetchPublishImport(project: string, document = '', mediaGroup = 
 }
 
 export interface ChatModelChoices { models: {id: string; label: string}[]; defaultModel: string }
-export function fetchChatModels(): Promise<ChatModelChoices> { return request('/api/chat/models'); }
+export function fetchChatModels(sessionId?: string): Promise<ChatModelChoices> { return request('/api/chat/models' + (sessionId ? '?session_id=' + encodeURIComponent(sessionId) : '')); }
 export function selectChatModel(sessionId: string, model: string): Promise<{ok: boolean; model: string}> {
   return request('/api/chat/model', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId, model})});
 }
@@ -950,3 +994,8 @@ export function fetchReferencePairs():Promise<ReferencePair[]>{return request('/
 export function pairReferenceExtension(extensionId:string):Promise<ReferencePair & {token:string}>{return request('/api/references/pairings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({extensionId})});}
 export function revokeReferencePair(id:string):Promise<void>{return request('/api/references/pairings/'+encodeURIComponent(id),{method:'DELETE'});}
 export function referenceMediaUrl(id:string):string{return BASE+'/api/references/media/'+encodeURIComponent(id);}
+
+export interface ContentCenterUploadResult { id: string; duplicate: boolean; status: 'available' | 'hidden' | 'claimed'; websiteUrl: string; }
+export function uploadToContentCenter(payload: PublishImportResult): Promise<ContentCenterUploadResult> {
+  return request('/api/content-center/upload', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+}

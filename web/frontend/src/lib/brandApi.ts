@@ -1,8 +1,9 @@
 import { request } from './api';
+import type { UploadedFile } from './api';
 export interface BrandProduct { id: string; name: string; specification: string; sellingPoints: string; price: string; scenarios: string; allowedClaims: string }
 export interface BrandAccount { id: string; name: string; platform: string; persona: string }
-export interface BrandAsset { id: string; brandId: string; name: string; role: string; version: number; archived: boolean }
-export interface Brand { archived?: boolean; id: string; version: number; name: string; description: string; positioning: string; audience: string; voice: string; colors: string; tags: string; restrictions: string; products: BrandProduct[]; accounts: BrandAccount[]; assets: BrandAsset[] }
+export interface BrandAsset { source?: string; modified?: number; id: string; brandId: string; name: string; role: string; version: number; archived: boolean }
+export interface Brand { assetFolder?: string; assetFolderError?: string; archived?: boolean; id: string; version: number; name: string; description: string; positioning: string; audience: string; voice: string; colors: string; tags: string; restrictions: string; products: BrandProduct[]; accounts: BrandAccount[]; assets: BrandAsset[] }
 export interface ImagePlan { sourceId: string; selected: boolean; kind: 'card'|'scene'; caption: string; instructions: string; preserve: string; assetIds: string[]; region: {x:number;y:number;w:number;h:number}; fontSize: number; color: string; background: string }
 export interface BrandCopy { title: string; body: string; tags: string[]; plans: ImagePlan[] }
 export interface BrandJob { id: string; kind: string; state: string; message: string; sourceId: string; model: string }
@@ -14,12 +15,12 @@ export const saveBrand = (brand: Brand) => request<Brand>(`/api/brands${brand.id
 export const uploadBrandAsset = (id:string,file:File,name:string,role:string,replace='') => {const body=new FormData();body.append('file',file);body.append('name',name);body.append('role',role);body.append('replace',replace);return request<Brand>(`/api/brands/${id}/assets`,{method:'POST',body});};
 const base=()=>window.location.pathname.replace(/\/index\.html$/,'').replace(/\/$/,'');
 export const editBrandAsset=(id:string,name:string,role:string)=>request<Brand>(`/api/brands/assets/${id}`,{...json({name,role}),method:'PUT'});
-export const brandAssetUrl=(id:string)=>`${base()}/api/brands/assets/${encodeURIComponent(id)}/media`;
+export const brandAssetUrl=(id:string,thumbnail=false)=>`${base()}/api/brands/assets/${encodeURIComponent(id)}/media${thumbnail?'?thumbnail=true':''}`;
 export const studioMediaUrl=(id:string,media:string)=>`${base()}/api/brand-creations/${encodeURIComponent(id)}/media/${encodeURIComponent(media)}`;
 export const fetchCreations=()=>request<BrandCreation[]>('/api/brand-creations');
 export const fetchCreation=(id:string)=>request<BrandCreation>(`/api/brand-creations/${id}`);
 export const fetchStudioCapabilities=()=>request<StudioCapabilities>('/api/brand-creations/capabilities');
-export const createBrandCreation=(value:{brandId:string;productId?:string;accountId?:string;goal:string;referenceIds:string[];mediaIds:string[]})=>request<BrandCreation>('/api/brand-creations',json(value));
+export const createBrandCreation=(value:{brandId:string;productId?:string;accountId?:string;goal:string;referenceIds:string[];mediaIds:string[];assetIds?:string[]})=>request<BrandCreation>('/api/brand-creations',json(value));
 export const saveBrandCopy=(c:BrandCreation,copy:BrandCopy)=>request<BrandCreation>(`/api/brand-creations/${c.id}/copy`,{...json({revision:c.revision,copy}),method:'PUT'});
 export const creationAction=(c:BrandCreation,action:string,extra:Record<string,unknown>={})=>request<BrandCreation>(`/api/brand-creations/${c.id}/${action}`,json({revision:c.revision,...extra}));
 export const cancelBrandJob=(id:string)=>request<BrandCreation>(`/api/brand-creations/tasks/${id}/cancel`,json({}));
@@ -28,9 +29,12 @@ export const newProduct=():BrandProduct=>({id:crypto.randomUUID(),name:'',specif
 export const newAccount=():BrandAccount=>({id:crypto.randomUUID(),name:'',platform:'xiaohongshu',persona:''});
 export const newPlan=(id:string):ImagePlan=>({sourceId:id,selected:true,kind:'card',caption:'',instructions:'',preserve:'',assetIds:[],region:{x:.08,y:.12,w:.84,h:.76},fontSize:36,color:'#302820',background:'#fff8e8'});
 
-export interface BrandChatImportInput {brandId:string;productId:string;accountId:string;goal:string;referenceIds:string[]}
-export interface BrandChatImportResult {title:string;content:string;context:string}
-export const importBrandChat=(sessionId:string,input:BrandChatImportInput)=>request<BrandChatImportResult>('/api/brand-chat-import',json({sessionId,...input}));
+export interface BrandChatImportInput {brandId:string;productId:string;accountId:string;goal:string;referenceIds:string[];assetIds?:string[];referenceMediaIds?:string[];operationId?:string}
+export interface BrandChatImportResult {title:string;content:string;context?:string;manifestId:string}
+export const importBrandChat=(sessionId:string,input:BrandChatImportInput)=>request<BrandChatImportResult>('/api/brand-chat-import',json({sessionId,...input}),input.brandId);
+export const fetchChatMaterials=(sessionId:string,manifestId='',brandId?:string)=>request<BrandChatImportResult & {media:{id:string;name:string;mime:string;url:string}[]}>(`/api/brand-chat-materials/${encodeURIComponent(sessionId)}?manifestId=${encodeURIComponent(manifestId)}`,undefined,brandId);
+export const fetchMaterialStorage=()=>request<{objects:number;originalBytes:number;legacyAliases:number}>('/api/material-storage');
+export const attachBrandMaterials=(sessionId:string,assetIds:string[],productIds:string[],brandId?:string)=>request<{files:UploadedFile[]}>('/api/brand-material-attachments',json({sessionId,assetIds,productIds}),brandId);
 
 export interface WorkspaceConfig { defaultBrandId: string; migrationVersion: number; brands: Brand[] }
 export const fetchWorkspace = () => request<WorkspaceConfig>('/api/brand-workspace',undefined,null);

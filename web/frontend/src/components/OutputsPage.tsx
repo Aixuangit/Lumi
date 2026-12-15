@@ -1,11 +1,11 @@
 import PageTitle from './PandaDecor';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
-import { fetchOutputs, fetchOutputContent, mediaUrl, deleteOutput } from '../lib/api';
+import { fetchOutputs, fetchOutputContent, mediaUrl, deleteOutput, uploadToContentCenter } from '../lib/api';
 import type { OutputNode, OutputMeta, PublishImportResult } from '../lib/api';
 import PublishImportDialog from './PublishImportDialog';
 import { loadPublishDraft } from '../lib/store';
-import { renderMarkdown } from '../lib/sanitize';
+import { renderOutputMarkdown } from '../lib/outputPreview';
 import { IconOutputs, IconImage, IconVideo, IconMusic, IconFile, IconFolder, IconRefresh, IconChevron, IconTrash } from './icons';
 
 const FILTERS: { key: string; label: string }[] = [
@@ -87,8 +87,27 @@ interface OutputsPageProps {
 
 export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: OutputsPageProps) {
   const [importTarget, setImportTarget] = useState<{project: string; document?: string} | null>(null);
+  const [uploadTarget, setUploadTarget] = useState<string | null>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const uploading = useRef(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadNotice, setUploadNotice] = useState('');
+  const upload = async (result: PublishImportResult) => {
+    if (uploading.current) return;
+    uploading.current=true;setUploadBusy(true);setUploadError('');setUploadNotice('');
+    try {
+      const response = await uploadToContentCenter(result);
+      setUploadTarget(null);load();
+      const status = {available:'可领用',hidden:'已下架',claimed:'已领取'}[response.status];
+      setUploadNotice(response.duplicate ? `此内容已上传，未重复入库；当前状态：${status}。` : `上传成功，内容已在领用网站${result.category==='starter'?'起号库':'日常库'}上架。`);
+    } catch(e) {setUploadError(e instanceof Error ? e.message : '上传失败，请重试');}
+    finally {uploading.current=false;setUploadBusy(false);}
+  };
+  const renderUpload = (project: string, uploaded=false, card=false) => <button className="btn btn-sm btn-primary" style={card?{margin:'0 10px 10px'}:undefined} disabled={uploaded||uploadBusy} onClick={event=>{event.stopPropagation();setUploadError('');setUploadNotice('');setUploadTarget(project);}}>{uploaded?'已上传到领用网站':'上传到领用网站'}</button>;
   const [roots, setRoots] = useState<OutputNode[]>([]);
   const [treeError, setTreeError] = useState('');
+  const [treeLoaded, setTreeLoaded] = useState(false);
+  const [previewError, setPreviewError] = useState('');
   const [stack, setStack] = useState<string[]>([]);   // 当前所在的文件夹名称路径
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<OutputNode | null>(null);
@@ -98,17 +117,10 @@ export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: Outpu
 
   const load = useCallback(() => {
     setTreeError('');
-    fetchOutputs().then(setRoots).catch(() => setTreeError('加载产物列表失败'));
+    setTreeLoaded(false);
+    fetchOutputs().then(nodes => { setRoots(nodes); setTreeLoaded(true); }).catch(() => setTreeError('加载产物列表失败'));
   }, []);
   useEffect(() => { load(); }, [load]);
-
-  // 对话里的目录路径跳转：展开到对应层级（路径失效时 resolvePath 自动停在能到的层）
-  useEffect(() => {
-    if (!jumpPath) return;
-    setStack(jumpPath.split('/').filter(Boolean));
-    setFilter('all');
-    onJumpHandled?.();
-  }, [jumpPath, onJumpHandled]);
 
   const currentNodes = useMemo(() => resolvePath(roots, stack), [roots, stack]);
   const dirs = useMemo(
@@ -155,15 +167,41 @@ export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: Outpu
 
   const open = useCallback(async (f: OutputNode) => {
     const seq = ++reqSeq.current;
-    setSelected(f); setContent('');
+    setSelected(f); setContent(''); setPreviewError(''); setLoading(false);
     if (f.kind === 'text' && !isHtml(f.name)) {
       setLoading(true);
       try {
         const res = await fetchOutputContent(f.path);
         if (seq === reqSeq.current) setContent(res.isBinary ? '' : res.content);
+      } catch (error) {
+        if (seq === reqSeq.current) setPreviewError(error instanceof Error ? error.message : '文稿加载失败');
       } finally { if (seq === reqSeq.current) setLoading(false); }
     }
   }, []);
+
+  // Wait for the authorized content tree, then open a file or enter a directory.
+  useEffect(() => {
+    if (!jumpPath || !treeLoaded) return;
+    const locate = (nodes: OutputNode[], parents: string[]): { node: OutputNode; parents: string[] } | null => {
+      for (const node of nodes) {
+        if (node.path === jumpPath) return { node, parents };
+        if (node.type === 'dir') {
+          const found = locate(node.children || [], [...parents, node.name]);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const target = locate(roots, []);
+    setFilter('all');
+    if (target) {
+      setTreeError('');
+      setStack(target.node.type === 'file' ? target.parents : [...target.parents, target.node.name]);
+      if (target.node.type === 'file') void open(target.node);
+      else setSelected(null);
+    } else { setTreeError('无法找到该产物，可能已移动、删除或不属于当前品牌。'); setSelected(null); }
+    onJumpHandled?.();
+  }, [jumpPath, treeLoaded, roots, open, onJumpHandled]);
 
   const preview = () => {
     if (!selected) return null;
@@ -176,14 +214,15 @@ export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: Outpu
         {/* allow-scripts：让预览页自带的「复制到公众号」按钮(execCommand('copy'))能运行；
             allow="clipboard-write"：授予剪贴板写权限。不给 allow-same-origin —— iframe 保持
             opaque origin，脚本跑得起来但访问不到本站，安全。(修复：内嵌预览里复制按钮点了没反应) */}
-        <iframe src={`${url}?v=${selected.mtime ?? 0}`} title={selected.name} sandbox="allow-scripts" allow="clipboard-write"
+        <iframe src={`${url}${url.includes('?') ? '&' : '?'}v=${selected.mtime ?? 0}`} title={selected.name} sandbox="allow-scripts" allow="clipboard-write"
           style={{ width: '100%', height: '68vh', border: '1px solid var(--border)', borderRadius: 'var(--radius)', background: '#fff' }} />
         <div style={{ marginTop: 8 }}><a href={url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent-start)', fontSize: 13 }}>在新标签打开 ↗</a></div>
       </>
     );
     if (selected.kind === 'text') {
       if (loading) return <div className="loading"><div className="spinner" />加载中…</div>;
-      return <div className="outputs-viewer-content" dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }} />;
+      if (previewError) return <div className="notice-error" role="alert">{previewError}</div>;
+      return <div className="outputs-viewer-content" dangerouslySetInnerHTML={{ __html: renderOutputMarkdown(content, selected.path) }} />;
     }
     return <div style={{ color: 'var(--text-secondary)', fontSize: 14 }}>无法预览。<a href={url} download style={{ color: 'var(--accent-start)' }}>下载 {selected.name}</a></div>;
   };
@@ -210,6 +249,7 @@ export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: Outpu
           </div>
         </div>
         <button className="btn btn-sm" style={{margin: '0 10px 10px'}} onClick={e => {e.stopPropagation();setImportTarget({project:d.path});}}>导入发布中心</button>
+        {renderUpload(d.path, d.contentCenterUploaded, true)}
       </div>
     );
   };
@@ -228,6 +268,10 @@ export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: Outpu
   );
 
   const empty = dirs.length === 0 && files.length === 0;
+
+  if (uploadTarget) return <PublishImportDialog key={uploadTarget} initialProject={uploadTarget}
+    hasDraft={false} uploadMode embedded busy={uploadBusy} externalError={uploadError}
+    onClose={()=>{if(!uploadBusy)setUploadTarget(null);}} onImport={result=>void upload(result)}/>;
 
   return (
     <div className="gallery-page">
@@ -253,10 +297,13 @@ export default function OutputsPage({ jumpPath, onJumpHandled, onImport }: Outpu
         </div>
         <div style={{display:'flex',gap:8}}>
           {stack.length > 0 && <button className="btn btn-sm" onClick={() => setImportTarget({project:stack.join('/')})}>导入发布中心</button>}
+          {stack.length > 0 && renderUpload([roots.find(r => r.name === stack[0])?.path || stack[0], ...stack.slice(1)].join('/'), roots.find(r => r.name === stack[0])?.contentCenterUploaded)}
         <button className="btn btn-sm" onClick={load}><IconRefresh size={14} /> 刷新</button></div>
       </div>
 
       {treeError && <div className="notice-error">{treeError}</div>}
+      {uploadError && <p role="alert" className="notice-error">{uploadError}</p>}
+      {uploadNotice && <p role="status">{uploadNotice}</p>}
 
       {/* 项目主题标签（进入项目根时展示） */}
       {atProjectRoot && projectMeta?.tags && projectMeta.tags.length > 0 && (

@@ -3,6 +3,7 @@ import type { UploadedFile, ChatQuestion, ReferenceSnapshot } from './api';
 
 export interface ChatMessage {
   importedMaterials?: boolean;
+  materials?: {sessionId:string;manifestId:string;brandId:string};
   references?: ReferenceSnapshot[];
   role: 'user' | 'assistant';
   content: string;
@@ -16,6 +17,7 @@ export interface ChatSession {
   brandId?: string;
   brandSnapshot?: {name:string;version:number};
   importedContext?: string;
+  materialManifestId?: string;
   referenceDraft?: {id:string;title:string}[];
   model?: string; // Gateway model override for this conversation
   id: string;

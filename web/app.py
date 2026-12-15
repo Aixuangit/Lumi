@@ -25,6 +25,7 @@ import uuid
 from contextlib import asynccontextmanager
 import ipaddress
 from pathlib import Path
+from typing import Literal
 
 import certifi
 
@@ -41,6 +42,11 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 if str(PROJECT_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+
+from lumi import harnesses
+from lumi.harnesses import store as harness_store
+from lumi.harnesses.base import HarnessError, RunRequest
+from lumi.harnesses.rpc import close_sessions
 
 from lumi.publish_import import import_preview
 from lumi.xhs_qr import XhsQrBridge
@@ -434,7 +440,7 @@ for _spec in SKILL_API_REQUIREMENTS.values():
 ENV_FILE = PROJECT_ROOT / ".env"
 _PLACEHOLDER_RE = re.compile(r"replace_me|your[-_]?api[-_]?key|xxx|^\.{3}$|^<.*>$", re.I)
 
-TEXT_EXTS = {".txt", ".md", ".json", ".csv", ".log", ".py", ".js", ".ts", ".html", ".htm", ".css", ".xml", ".yaml", ".yml", ".srt", ".vtt"}
+TEXT_EXTS = {".txt", ".md", ".markdown", ".json", ".csv", ".log", ".py", ".js", ".ts", ".html", ".htm", ".css", ".xml", ".yaml", ".yml", ".srt", ".vtt"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"}
 VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v"}
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
@@ -447,6 +453,12 @@ async def _lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        tasks = list(_HARNESS_TASKS)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await close_sessions()
         BRAND_MANAGER.stop()
         REFERENCE_DOWNLOADS.stop()
         await asyncio.to_thread(XHS_QR_BRIDGE.stop)
@@ -549,7 +561,7 @@ def list_personas() -> list[dict]:
         return []
     result = []
     for d in sorted(PROFILES_DIR.iterdir()):
-        if d.is_dir() and d.name.startswith('_'):
+        if not d.is_dir() or d.name.startswith(('.', '_')):
             continue
         desc = ''
         identity = d / 'identity.md'
@@ -648,6 +660,14 @@ def clean_agent_output(raw: str) -> str:
         if c.strip():
             lines.append(c)
     return '\n'.join(lines).strip()
+
+
+def _scrub_secrets(text: str) -> str:
+    result = str(text)
+    for key, value in {**_harness_env(), **os.environ}.items():
+        if re.search(r"key|token|secret|password", key, re.I) and len(value.strip()) >= 8:
+            result = result.replace(value.strip(), "[已隐藏]")
+    return result
 
 
 def _proxy_env() -> dict[str, str]:
@@ -1164,7 +1184,11 @@ async def static_file(path: str):
 
 @app.get("/api/status")
 async def api_status():
-    return {"gateway": check_gateway(), "skills": get_skills(), "personas": list_personas()}
+    runtime = _harness_settings()["runtime"]
+    ready = (await asyncio.to_thread(check_gateway) if runtime == "openclaw"
+             else (await asyncio.to_thread(harnesses.describe, runtime))["installed"])
+    return {"gateway": ready, "runtime": runtime,
+            "skills": get_skills(), "personas": list_personas()}
 
 
 @app.get("/api/personas")
@@ -1534,6 +1558,85 @@ def _model_channels() -> dict:
     except Exception:  # noqa: BLE001
         pass
     return {"channels": channels, "primary": primary}
+
+
+def _harness_env() -> dict[str, str]:
+    return {**os.environ, **{key: value.strip("\"'") for key, value in _read_env().items()}}
+
+
+def _harness_settings() -> dict:
+    try:
+        return harness_store.settings(OUTPUTS_DIR, _harness_env())
+    except HarnessError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+def _chat_backend(session_id: str | None) -> str:
+    selected = _harness_settings()["runtime"]
+    if not session_id:
+        return selected
+    try:
+        record = harness_store.binding(SESSIONS_DIR, session_id)
+    except HarnessError as error:
+        raise HTTPException(409, str(error)) from error
+    if record:
+        return record["runtime"]
+    # Existing Lumi conversations continue using their original OpenClaw history.
+    if (_turn_file(f"web:{session_id}").is_file()
+            or _transport_pin_file(session_id).is_file()
+            or (OPENCLAW_SESSIONS_DIR / f"{_openclaw_session_id(session_id)}.jsonl").is_file()):
+        return "openclaw"
+    return selected
+
+
+class HarnessSettingsRequest(BaseModel):
+    runtime: Literal["openclaw", "codex", "opencode"]
+    model: str = Field(default="", max_length=240)
+    sandbox: Literal["read-only", "workspace-write"] = "workspace-write"
+
+
+@app.get("/api/settings/harness")
+async def api_harness_settings():
+    config = _harness_settings()
+    agents = await asyncio.to_thread(lambda: [harnesses.describe(runtime) for runtime in harness_store.IDS])
+    return {**config, "locked": "LUMI_AGENT_RUNTIME" in _harness_env(), "agents": agents}
+
+
+@app.post("/api/settings/harness")
+async def api_harness_settings_save(req: HarnessSettingsRequest):
+    if any(ord(char) < 32 for char in req.model):
+        raise HTTPException(400, "模型名不能包含控制字符")
+    if "LUMI_AGENT_RUNTIME" in _harness_env():
+        raise HTTPException(409, "启动环境固定了执行引擎，请修改 LUMI_AGENT_RUNTIME 后重启")
+    if req.runtime != "openclaw" and not (await asyncio.to_thread(harnesses.describe, req.runtime))["installed"]:
+        raise HTTPException(409, "请先安装对应 Agent CLI 并在终端登录，再保存执行引擎")
+    if _RUNNING_CHAT or _BG_TASKS or _HARNESS_TASKS:
+        raise HTTPException(409, "请等待当前任务完成或停止后切换引擎")
+    config = _harness_settings()
+    config.update(runtime=req.runtime, sandbox=req.sandbox)
+    config["models"] = {**config["models"], req.runtime: req.model.strip()}
+    # Keep native permissions explicit for this initial integration.
+    config["codex_auto_approve"] = False
+    harness_store.write_json(OUTPUTS_DIR / "_harness" / "config.json", config)
+    await close_sessions()
+    return await api_harness_settings()
+
+
+@app.post("/api/settings/harness/models/{runtime}")
+async def api_harness_models(runtime: str):
+    if runtime not in ("codex", "opencode"):
+        raise HTTPException(400, "此引擎不支持原生模型列表")
+    from lumi.harnesses.models import available_models
+    from lumi.runtime_env import web_environment
+    request = RunRequest("", PROJECT_ROOT, web_environment({
+        **_proxy_env(), "LUMI_ROOT": str(PROJECT_ROOT), "LUMI_AGENT_RUNTIME": runtime}))
+    try:
+        models = await asyncio.wait_for(available_models(runtime, request), 25)
+    except asyncio.TimeoutError as error:
+        raise HTTPException(504, "原生模型列表读取超时，请稍后重试") from error
+    except (HarnessError, OSError, UnicodeError) as error:
+        raise HTTPException(409, "无法读取原生模型列表，请检查 CLI 安装与原生配置") from error
+    return {"runtime": runtime, "models": models}
 
 
 @app.get("/api/settings/models")
@@ -2167,7 +2270,16 @@ def _chat_model_choices() -> dict:
 
 
 @app.get("/api/chat/models")
-async def api_chat_models():
+async def api_chat_models(session_id: str | None = None):
+    if session_id:
+        BRAND_WORKSPACE.session(session_id)
+    runtime = _chat_backend(session_id)
+    if runtime != "openclaw":
+        config = _harness_settings()
+        record = harness_store.binding(SESSIONS_DIR, session_id) if session_id else {}
+        model = record.get("model", config["models"].get(runtime, ""))
+        return {"models": [{"id": model, "label": model}] if model else [],
+                "defaultModel": model, "runtime": runtime}
     return await asyncio.to_thread(_chat_model_choices)
 
 
@@ -2179,6 +2291,8 @@ class ChatModelRequest(BaseModel):
 @app.post("/api/chat/model")
 async def api_chat_model(req: ChatModelRequest):
     BRAND_WORKSPACE.session(req.sessionId, write=True)
+    if _chat_backend(req.sessionId) != "openclaw":
+        raise HTTPException(409, "原生引擎的模型请在设置中配置，新建对话后生效")
     choices = await asyncio.to_thread(_chat_model_choices)
     if req.model not in {row["id"] for row in choices["models"]}:
         raise HTTPException(400, "模型未接入或不可用，请在设置中配置")
@@ -2212,6 +2326,7 @@ class ChatRequest(BaseModel):
     turnId: str | None = None
     attachments: list[AttachmentRef] = Field(default_factory=list)
     referenceSnapshotIds: list[str] = Field(default_factory=list, max_length=10)
+    materialManifestId: str = Field(default='', max_length=64)
 
 
 def _attachment_scope(session_id: str) -> str:
@@ -2224,6 +2339,57 @@ def _attachment_scope(session_id: str) -> str:
 
 def _attachment_id(scope: str, path: str) -> str:
     return hashlib.sha256(f"{scope}\0{path}".encode("utf-8")).hexdigest()[:24]
+
+
+def _material_attachment_object(path: str, session: str | None = None):
+    parts = Path(path).parts
+    if len(parts) != 4 or parts[0] != '_materials' or '..' in parts:
+        raise HTTPException(403, '资料附件路径无效')
+    if session is None:
+        with BRAND_STORE.db() as db:
+            rows = db.execute('SELECT id FROM workspace_sessions').fetchall()
+        session = next((r[0] for r in rows if _attachment_scope(r[0]) == parts[1]), None)
+    if not session or _attachment_scope(session) != parts[1]:
+        raise HTTPException(403, '资料附件不属于当前会话')
+    BRAND_WORKSPACE.session(session)
+    if not BRAND_STORE.media_store.retained('attachment', session, parts[2]):
+        raise HTTPException(403, '资料附件未授权给当前会话')
+    return BRAND_STORE.media_store.object(parts[2])
+
+
+class BrandAttachmentRequest(BaseModel):
+    sessionId: str = Field(min_length=1, max_length=256)
+    assetIds: list[str] = Field(default_factory=list, max_length=100)
+    productIds: list[str] = Field(default_factory=list, max_length=100)
+
+
+@app.post('/api/brand-material-attachments')
+def api_brand_material_attachments(req: BrandAttachmentRequest):
+    binding = BRAND_WORKSPACE.session(req.sessionId, write=True)
+    brand = BRAND_STORE.brand(binding['brandId'])
+    assets = {a['id']:a for a in brand['assets'] if not a.get('archived')}
+    products = {p['id']:p for p in brand['products']}
+    if not all(i in assets for i in req.assetIds) or not all(i in products for i in req.productIds):
+        raise HTTPException(403, '所选资料不属于当前品牌')
+    scope = _attachment_scope(req.sessionId)
+    files = []
+    def attach(obj, name):
+        path = f"_materials/{scope}/{obj['id']}/{Path(name).name}"
+        BRAND_STORE.media_store.retain('attachment', req.sessionId, obj['id'])
+        files.append({'id':_attachment_id(scope,path),'name':Path(name).name,'path':path})
+    for id in dict.fromkeys(req.assetIds):
+        obj = BRAND_STORE.media_store.ingest(BRAND_STORE.asset_path(id))
+        attach(obj, assets[id]['name'])
+    import tempfile
+    for id in dict.fromkeys(req.productIds):
+        product = products[id]
+        content = '\n\n'.join(f'## {key}\n{value}' for key,value in {
+            '名称':product['name'],'规格':product['specification'],'产品资料':product['sellingPoints'],
+            '价格':product['price'],'使用场景':product['scenarios'],'宣传依据':product['allowedClaims']}.items() if value)
+        with tempfile.TemporaryDirectory(prefix='lumi-product-') as tmp:
+            source = Path(tmp)/'product.md';source.write_text(content,encoding='utf-8')
+            attach(BRAND_STORE.media_store.ingest(source), product['name']+'.md')
+    return {'ok':True,'files':files}
 
 
 def _attachment_context(req: ChatRequest) -> str:
@@ -2240,18 +2406,19 @@ def _attachment_context(req: ChatRequest) -> str:
         rel = Path(attachment.path)
         if rel.is_absolute() or ".." in rel.parts or len(rel.parts) != 4:
             raise HTTPException(400, "附件路径无效")
-        if rel.parts[0] != "_inbox" or rel.parts[1] != scope:
+        if rel.parts[0] not in ("_inbox", "_materials") or rel.parts[1] != scope:
             raise HTTPException(403, "附件不属于当前会话")
         normalized = rel.as_posix()
         if attachment.id != _attachment_id(scope, normalized):
             raise HTTPException(403, "附件标识校验失败")
-        full = _safe_output_target(normalized)
+        obj = _material_attachment_object(normalized, req.sessionId) if rel.parts[0] == '_materials' else None
+        full = Path(obj['path']) if obj else _safe_output_target(normalized)
         if not full.is_file():
             raise HTTPException(404, f"附件不存在：{attachment.name}")
         if normalized in seen:
             continue
         seen.add(normalized)
-        rows.append(f"- outputs/{normalized}")
+        rows.append(f"- {full}（只读原件，编辑时另存）" if obj else f"- outputs/{normalized}")
 
     return (
         "〔系统附件清单，仅供本轮执行，不要向用户复述文件上传过程或内部路径〕\n"
@@ -2266,6 +2433,18 @@ def _chat_message(req: ChatRequest) -> str:
     context = _attachment_context(req) + REFERENCE_STORE.context(req.sessionId, req.referenceSnapshotIds)
     context += BRAND_WORKSPACE.context(req.sessionId, req.brandId) if req.sessionId else ''
     message = req.message.strip()
+    if req.sessionId:
+        manifest = BRAND_STORE.material_manifest(req.sessionId, req.materialManifestId)
+        if manifest:
+            # Old clients may still prepend importedContext. Remove that exact legacy
+            # prefix before adding the authoritative server snapshot once.
+            imported = manifest['result'].get('context', '')
+            if imported and message.startswith(imported):
+                message = message[len(imported):].strip()
+            if _chat_backend(req.sessionId) in ('openclaw', 'codex', 'opencode'):
+                context += '\n\n' + BRAND_STORE.material_turn_context(manifest)
+            else:
+                context += '\n\n' + BRAND_STORE.material_context(manifest['data'])
     if context:
         message = f"{message}\n\n{context}" if message else context
     if not message:
@@ -2507,6 +2686,139 @@ _RUNNING_CHAT: dict = {}
 _STOPPED_CHAT: set = set()
 
 
+
+
+_HARNESS_TASKS: set = set()
+_HARNESS_QUESTIONS: dict = {}
+
+class _HarnessProc(_GatewayHttpProc):
+    def __init__(self) -> None:
+        super().__init__()
+        self._cancel_requested = False
+
+    def terminate(self) -> None:
+        if self._task is not None:
+            task = self._task
+            def cancel_once():
+                if (not task.done() and not self._cancel_requested
+                        and not getattr(task, "cancelling", lambda: 0)()):
+                    self._cancel_requested = True
+                    task.cancel()
+            task.get_loop().call_soon_threadsafe(cancel_once)
+
+
+async def _harness_ask(sk: str, questions: list[dict], emit) -> dict:
+    identifier = "harness_" + uuid.uuid4().hex
+    future = asyncio.get_running_loop().create_future()
+    record = {"session": sk, "future": future, "status": "pending", "questions": questions}
+    _HARNESS_QUESTIONS[identifier] = record
+    try:
+        emit("question", _scrub_secrets(json.dumps(
+            {"id": identifier, "questions": questions}, ensure_ascii=False)))
+        answers = await asyncio.wait_for(future, TIMEOUT_CHAT)
+        record["status"] = "resolved"
+        return answers
+    finally:
+        _HARNESS_QUESTIONS.pop(identifier, None)
+
+
+async def _run_harness_chat(req: ChatRequest, sk: str, message: str, runtime: str,
+                            config: dict, emit, timeout: int = TIMEOUT_CHAT, *, interactive=True) -> str:
+    pk = f"web:{sk}"
+    turn_id = req.turnId or uuid.uuid4().hex
+    full_text: list[str] = []
+    clean_end = False
+    reason = "error"
+    error_message = ""
+    lock = _session_lock(sk)
+    xlock = _CrossProcLock(sk)
+    acquired = False
+    claimed = False
+    locked = False
+    proc = _HarnessProc()
+    task = asyncio.current_task()
+    _HARNESS_TASKS.add(task)
+
+    def receive(kind, text):
+        safe = _scrub_secrets(text)
+        if kind == "token":
+            full_text.append(safe)
+        emit(kind, safe)
+
+    async def ask(questions):
+        if not interactive:
+            raise HarnessError("此操作需要权限确认，请在流式对话中执行并确认权限")
+        return await _harness_ask(sk, questions, receive)
+
+    try:
+        if lock.locked():
+            emit("activity", "这个会话上一条还在运行，等待完成…")
+        await lock.acquire()
+        locked = True
+        deadline = time.monotonic() + min(timeout, 300)
+        while not acquired and time.monotonic() < deadline:
+            acquired = xlock.acquire(0)
+            if not acquired:
+                xlock.release()
+                await asyncio.sleep(0.2)
+        if not acquired:
+            raise HarnessError("此会话正在另一个窗口运行，请稍后再试")
+        if _chat_backend(sk) != runtime:
+            raise HarnessError("底座已切换，请使用新对话重试")
+        record = harness_store.binding(SESSIONS_DIR, sk)
+        native_id = record.get("native_id", "")
+        harness_store.bind(SESSIONS_DIR, sk, runtime, native_id)
+        if not record:
+            record = {**harness_store.binding(SESSIONS_DIR, sk),
+                      "model": config["models"].get(runtime, ""), "sandbox": config["sandbox"]}
+            harness_store.write_json(harness_store.binding_path(SESSIONS_DIR, sk), record)
+        _STOPPED_CHAT.discard(sk)
+        proc._task = task
+        _RUNNING_CHAT[sk] = proc
+        _save_turn(pk, "running", "", {"turn_id": turn_id, "runtime": runtime})
+        claimed = True
+        from lumi.runtime_env import web_environment
+        env = {**_harness_env(), **_proxy_env(), "LUMI_AGENT_RUNTIME": runtime,
+               "LUMI_ROOT": str(PROJECT_ROOT)}
+        request = RunRequest(message, PROJECT_ROOT, web_environment(env), native_id,
+                             record.get("model", config["models"].get(runtime, "")), record.get("sandbox", config["sandbox"]), timeout,
+                             session_key=sk, codex_auto_approve=config.get("codex_auto_approve", False))
+        await asyncio.wait_for(harnesses.adapter(runtime).run(
+            request, receive, ask,
+            lambda identifier: harness_store.bind(SESSIONS_DIR, sk, runtime, identifier)), timeout)
+        clean_end = True
+        reason = "completed"
+    except asyncio.CancelledError:
+        reason = "stopped" if sk in _STOPPED_CHAT else "shutdown"
+        emit("activity", "已停止" if reason == "stopped" else "服务关闭，本轮已取消")
+    except asyncio.TimeoutError:
+        reason = "timeout"
+        error_message = "Agent 执行超时，已终止本轮进程"
+        emit("error", error_message)
+    except (HarnessError, HTTPException) as error:
+        error_message = _scrub_secrets(str(error.detail if isinstance(error, HTTPException) else error))
+        emit("error", error_message)
+    except Exception:
+        error_message = "Agent 执行失败，请检查本机 CLI、登录和模型配置"
+        emit("error", error_message)
+    finally:
+        if claimed:
+            snapshot = "".join(full_text) + (f"\n\n❌ {error_message}" if error_message else "")
+            _save_turn(pk, "done", snapshot, {
+                "turn_id": turn_id, "runtime": runtime,
+                "clean_end": clean_end, "stop_reason": reason})
+        proc.finish()
+        if _RUNNING_CHAT.get(sk) is proc:
+            _RUNNING_CHAT.pop(sk, None)
+        if claimed:
+            _STOPPED_CHAT.discard(sk)
+        xlock.release()
+        if locked:
+            lock.release()
+        _HARNESS_TASKS.discard(task)
+    return "".join(full_text)
+
+
 @app.get("/api/chat/last/{session_id}")
 async def api_chat_last(session_id: str, turn_id: str | None = None):
     BRAND_WORKSPACE.session(session_id)
@@ -2546,10 +2858,13 @@ async def api_chat_job_stream(turn_id: str, after: int = 0):
                 idle_since = time.monotonic()
                 for event in batch:
                     cursor = int(event["id"])
+                    # Questions are already JSON strings in the live event log.
                     yield {
                         "id": str(cursor),
                         "event": event["event"],
-                        "data": json.dumps(event.get("data"), ensure_ascii=False),
+                        "data": (event["data"] if event["event"] == "question"
+                                 and isinstance(event.get("data"), str)
+                                 else json.dumps(event.get("data"), ensure_ascii=False)),
                     }
                     if event["event"] in ("done", "error"):
                         return
@@ -2580,6 +2895,8 @@ async def api_chat_stream(req: ChatRequest):
     # 每轮末尾追加「先查技能库」提醒，抗长对话指令衰减（对用户不可见）
     req.sessionId = req.sessionId or f"web-{uuid.uuid4().hex}"
     message = _chat_message(req)
+    runtime = _chat_backend(req.sessionId)
+    config = _harness_settings()
     workspace_owner = BRAND_WORKSPACE.session(req.sessionId)["brandId"]
     workspace_turn = req.turnId or uuid.uuid4().hex
     BRAND_WORKSPACE.task(workspace_turn, workspace_owner, "queued")
@@ -2598,9 +2915,6 @@ async def api_chat_stream(req: ChatRequest):
         event_seq = 0
         full_text: list[str] = []        # 累积完整回答，供断线取回
         timed_out = False                # 只有真·超时才 terminate 进程；断线绝不杀
-
-        # Claim this turn before waiting for locks, so recovery cannot return the previous turn.
-        _save_turn(pk, "running", "", {"turn_id": turn_id})
 
         event_path = _job_event_file(turn_id)
         try:
@@ -2624,6 +2938,15 @@ async def api_chat_stream(req: ChatRequest):
 
         # 秒级反馈：发出即亮「已收到」，不等 agent 冷启动（首个 SSE 事件，随流回放必达）
         to_client("activity", "⏳ 已收到，正在唤醒 agent…")
+
+        if runtime != "openclaw":
+            try:
+                await _run_harness_chat(req.model_copy(update={"turnId": turn_id}),
+                                        sk, message, runtime, config, to_client)
+            finally:
+                to_client("done", sessionKey=sk)
+                client_q.put_nowait(CLIENT_DONE)
+            return
 
         async def _run_gateway_turn(hproc):
             """HTTP 直连常驻网关跑一轮（OpenAI 兼容端点 /v1/chat/completions，原生 SSE）。
@@ -2735,41 +3058,63 @@ async def api_chat_stream(req: ChatRequest):
         xlock = _CrossProcLock(sk)
         if lock.locked():
             to_client("activity", "⏳ 这个会话上一条还在跑，排队等它结束再开始…")
-        await lock.acquire()
-        # flock 可能阻塞（等另一进程/标签跑完），放线程池避免卡住事件循环
-        got = await loop.run_in_executor(None, xlock.acquire, min(TIMEOUT_CHAT, 300))
-        if not got:
-            lock.release()
-            _save_turn(pk, "done", "这个会话正在另一个窗口运行，请稍候再试。", {
-                "turn_id": turn_id, "clean_end": False, "stop_reason": "session_lock_timeout",
-            })
-            to_client("activity", "⏳ 这个会话正在另一个窗口运行，请稍候再试")
-            to_client("done", sessionKey=sk)
-            client_q.put_nowait(CLIENT_DONE)
-            return
+        locked = claimed = started = False
+        startup_reason = "spawn_failed"
+        startup_error = None
+        try:
+            await lock.acquire()
+            locked = True
+            # Nonblocking attempts keep the lock wait cancellable.
+            # An executor worker could acquire a lock after cancellation
+            # and outlive its owner, leaving the session permanently locked.
+            lock_deadline = time.monotonic() + min(TIMEOUT_CHAT, 300)
+            while True:
+                if xlock.acquire(0):
+                    break
+                xlock.release()
+                if time.monotonic() >= lock_deadline:
+                    startup_error = "这个会话正在另一个窗口运行，请稍候再试。"
+                    return
+                await asyncio.sleep(0.2)
 
-        # _resolve_transport 里既有 stat 又有阻塞 urllib 探针（最多 3s），必须丢线程：
-        # 直接在协程里调会把整个事件循环——连同其它会话正在推的 SSE——一起卡住。
-        is_http = (await asyncio.to_thread(_resolve_transport, sk)) == "http"
-        if is_http:
-            # HTTP 直连常驻网关：无进程冷启动（agent 在 gateway 进程里跑）
-            proc = _GatewayHttpProc()
-        else:
-            try:
+            # Only the owner of both locks may replace the session snapshot.
+            _save_turn(pk, "running", "", {"turn_id": turn_id})
+            claimed = True
+
+            # Transport selection includes a blocking network probe; keep it
+            # off the event loop. It cannot start an agent or acquire locks.
+            is_http = (await asyncio.to_thread(_resolve_transport, sk)) == "http"
+            if is_http:
+                # HTTP 直连常驻网关：无进程冷启动（agent 在 gateway 进程里跑）
+                proc = _GatewayHttpProc()
+            else:
                 proc = subprocess.Popen(
                     cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     cwd=str(PROJECT_ROOT), text=True, bufsize=1, env=env,
                 )
-            except BaseException:
-                lock.release()
+            started = True
+        except asyncio.CancelledError:
+            startup_reason = "cancelled"
+            raise
+        except Exception:
+            startup_error = "❌ 启动失败，请重试"
+            return
+        finally:
+            if not started:
+                # A queued/cancelled waiter never owns the previous snapshot.
+                # Persist an owned failure before releasing either lock.
+                if claimed:
+                    _save_turn(pk, "done", startup_error or "", {
+                        "turn_id": turn_id, "clean_end": False,
+                        "stop_reason": startup_reason,
+                    })
                 xlock.release()
-                _save_turn(pk, "done", "❌ 启动失败，请重试", {
-                    "turn_id": turn_id, "clean_end": False, "stop_reason": "spawn_failed",
-                })
-                to_client("error", "❌ 启动失败，请重试")
+                if locked:
+                    lock.release()
+                if startup_error:
+                    to_client("error", startup_error)
                 to_client("done", sessionKey=sk)
                 client_q.put_nowait(CLIENT_DONE)
-                return
         _RUNNING_CHAT[sk] = proc         # 注册运行中进程（HTTP 模式为伪进程），供 /api/chat/stop
         # 经 gateway 后客户端 stdout 没有 model-fetch 标记（那是独立跑 agent 才有），先立刻
         # 给一个「正在思考」活动指示，随后 token 从共享 raw stream 流进来接管显示。
@@ -3108,6 +3453,9 @@ async def api_chat_stream(req: ChatRequest):
     def _bg_done(t):
         BRAND_WORKSPACE.task(workspace_turn, workspace_owner, "done")
         _BG_TASKS.discard(t)
+        if t.cancelled():
+            client_q.put_nowait(CLIENT_DONE)
+            return
         try:
             exc = t.exception()   # 取出异常避免「never retrieved」告警
         except Exception:
@@ -3170,6 +3518,20 @@ class QuestionAnswerRequest(BaseModel):
 @app.post("/api/chat/question/answer")
 async def api_question_answer(req: QuestionAnswerRequest):
     """前端点击 ask_user 选项后调用：转发 gateway question.resolve，让等待的 agent 拿到答案。"""
+    if req.questionId.startswith("harness_"):
+        record = _HARNESS_QUESTIONS.get(req.questionId)
+        if record is None:
+            return {"ok": False, "error": "权限或问答请求已过期，请重试"}
+        BRAND_WORKSPACE.session(record["session"], write=True)
+        required = {question["questionId"] for question in record["questions"]}
+        if set(req.answers or {}) != required or any(
+                not isinstance(values, list) or any(not isinstance(value, str) for value in values)
+                for values in req.answers.values()):
+            raise HTTPException(400, "回答与当前问题不匹配")
+        if record["future"].done():
+            return {"ok": False, "error": "请求已回答"}
+        record["future"].set_result(req.answers)
+        return {"ok": True}
     if GatewayClient is None:
         return {"ok": False, "error": "gateway question bridge unavailable"}
     client = GatewayClient()
@@ -3190,6 +3552,15 @@ class QuestionStatusRequest(BaseModel):
 @app.post("/api/chat/question/status")
 async def api_question_status(req: QuestionStatusRequest):
     """批量查 question 状态（重放旧事件时过滤已解决的题）。"""
+    native = {}
+    for identifier in req.questionIds:
+        if identifier.startswith("harness_"):
+            record = _HARNESS_QUESTIONS.get(identifier)
+            if record:
+                BRAND_WORKSPACE.session(record["session"])
+            native[identifier] = {"status": record["status"] if record else "not_found"}
+    if native:
+        return {"ok": True, "questions": native}
     if GatewayClient is None:
         return {"ok": False, "questions": {}}
     client = GatewayClient()
@@ -3259,7 +3630,18 @@ async def api_chat(req: ChatRequest):
     owner = BRAND_WORKSPACE.session(req.sessionId)['brandId']
     BRAND_WORKSPACE.begin_task(task_id, owner)
     try:
-        result = await loop.run_in_executor(None, run_agent_sync, message, TIMEOUT_CHAT, req.sessionId)
+        runtime = _chat_backend(req.sessionId)
+        if runtime == "openclaw":
+            result = await loop.run_in_executor(None, run_agent_sync, message, TIMEOUT_CHAT, req.sessionId)
+        else:
+            errors = []
+            def emit(kind, text):
+                if kind == "error":
+                    errors.append(text)
+            result = await _run_harness_chat(req, req.sessionId, message, runtime,
+                                             _harness_settings(), emit, interactive=False)
+            if errors:
+                raise HTTPException(502, errors[0])
     finally:
         BRAND_WORKSPACE.task(task_id, owner, 'done')
     return {"response": result}
@@ -3296,7 +3678,15 @@ def api_outputs():
     # 产物树是全量递归扫描（文件量大时单次可达数十秒）。必须是同步 handler：
     # FastAPI 会自动放入线程池执行；若写成 async def 直调，扫描期间会阻塞事件循环，
     # 全站所有请求（含 /api/status）一起挂起等它。
-    return get_output_tree()
+    nodes = get_output_tree()
+    uploaded = _content_upload_store().projects()
+    def mark(node, done):
+        node['contentCenterUploaded'] = done
+        for child in node.get('children', []):
+            mark(child, done)
+    for node in nodes:
+        mark(node, node['path'] in uploaded)
+    return nodes
 
 
 @app.get("/api/output/{path:path}")
@@ -3316,6 +3706,9 @@ async def api_output(path: str):
 @app.get("/api/media/{path:path}")
 async def api_media(path: str):
     """原样输出媒体文件（图片/视频/音频/HTML/PDF），供 <img>/<video>/iframe/下载。"""
+    if path.startswith('_materials/'):
+        obj = await asyncio.to_thread(_material_attachment_object, path)
+        return FileResponse(obj['path'], media_type=obj['mime'])
     full = _safe_output_path(path)
     BRAND_WORKSPACE.output(path)
     # HTML 预览会在本地被就地重新生成（如 gzh-design 重排/内联图片），必须禁缓存，
@@ -3987,6 +4380,54 @@ async def api_xhs_qr(req: PublishRequest):
         raise HTTPException(500, '无法创建素材快照，请检查文件和磁盘空间') from exc
 
 
+def _content_upload_store():
+    from lumi.content_upload_store import ContentUploadStore
+    return ContentUploadStore(PROJECT_ROOT / 'data' / 'content-center' / 'uploads.sqlite3')
+
+
+class ContentCenterUploadRequest(PublishRequest):
+    source: dict[str, str]
+    category: Literal['starter', 'daily'] = 'daily'
+
+
+@app.post("/api/content-center/upload")
+async def api_content_center_upload(req: ContentCenterUploadRequest):
+    from lumi.content_upload import upload_content, ContentUploadError
+    from lumi.content_upload_store import AlreadyUploaded
+    owner = BRAND_WORKSPACE.resolve(req.brandId, write=True)
+    for rel in req.media:
+        if BRAND_WORKSPACE.output_owner(rel) not in (None, owner):
+            raise HTTPException(403, '上传素材属于其他品牌')
+    project_path = req.source.get('projectPath', '')
+    full = (OUTPUTS_DIR / project_path).resolve()
+    try:
+        relative = full.relative_to(OUTPUTS_DIR.resolve())
+    except ValueError:
+        raise HTTPException(403, '非法内容路径') from None
+    if not relative.parts or relative.parts[0].startswith(('.', '_')) or not full.is_dir():
+        raise HTTPException(400, '请选择有效的内容项目')
+    project = relative.parts[0]
+    if BRAND_WORKSPACE.output(project, write=True) not in (None, owner):
+        raise HTTPException(403, '上传内容属于其他品牌')
+    paths = [_safe_output_path(rel) for rel in req.media]
+    if any(OUTPUTS_DIR.resolve() / project not in path.parents for path in paths):
+        raise HTTPException(400, '上传图片必须属于所选内容项目')
+    try:
+        config = _brand_env()
+        return await asyncio.to_thread(
+            _content_upload_store().upload, project,
+            lambda: upload_content(req.title, req.body, req.tags, paths,
+                url=config.get('LUMI_CONTENT_CENTER_URL', ''),
+                key=config.get('LUMI_CONTENT_CENTER_KEY', ''), category=req.category),
+        )
+    except AlreadyUploaded as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ContentUploadError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(400, '无法读取上传素材，请检查文件是否存在') from exc
+
+
 def _write_publish_status(status_file: Path, state: str, message: str = '') -> None:
     """写异步发布状态（与 login_state 同格式），原子写。"""
     try:
@@ -4353,7 +4794,15 @@ def _write_baseline_profile(name: str, form: dict) -> None:
 @app.delete("/api/session/{session_key}")
 async def api_delete_session(session_key: str):
     BRAND_WORKSPACE.session(session_key.removeprefix("agent:main:"), write=True)
-    """删除 OpenClaw 本地的 session 记录。"""
+    """删除本地会话绑定，原生历史仍由对应 CLI 管理。"""
+    key = session_key.removeprefix("agent:main:")
+    if key in _RUNNING_CHAT or _session_lock(key).locked():
+        raise HTTPException(409, "请先停止当前会话再删除")
+    record = harness_store.binding(SESSIONS_DIR, key)
+    if record:
+        await close_sessions(key)
+        harness_store.binding_path(SESSIONS_DIR, key).unlink(missing_ok=True)
+        return {"deleted": True, "nativeHistoryDeleted": False}
     sessions_file = _oc_state_dir() / 'agents' / 'main' / 'sessions' / 'sessions.json'
     if not sessions_file.is_file():
         return {'deleted': False, 'reason': 'sessions file not found'}
@@ -4370,10 +4819,10 @@ async def api_delete_session(session_key: str):
 TREND_SOURCES: dict[str, tuple[str, ...]] = {
     "weibo": ("https://v2.xxapi.cn/api/weibohot", "https://60s.crystelf.top/v2/weibo", "https://60s.viki.moe/v2/weibo"),
     "douyin": ("https://v2.xxapi.cn/api/douyinhot", "https://60s.crystelf.top/v2/douyin", "https://60s.viki.moe/v2/douyin"),
-    "zhihu": ("https://60s.crystelf.top/v2/zhihu", "https://60s.7se.cn/v2/zhihu", "https://60s.viki.moe/v2/zhihu"),
+    "zhihu": ("https://api.zhihu.com/topstory/hot-list?limit=50", "https://60s.crystelf.top/v2/zhihu", "https://60s.7se.cn/v2/zhihu", "https://60s.viki.moe/v2/zhihu"),
     "bilibili": ("https://v2.xxapi.cn/api/bilibilihot", "https://60s.crystelf.top/v2/bili", "https://60s.viki.moe/v2/bili"),
     "baidu": ("https://v2.xxapi.cn/api/baiduhot", "https://60s.crystelf.top/v2/baidu/hot", "https://60s.viki.moe/v2/baidu/hot"),
-    "toutiao": ("https://60s.crystelf.top/v2/toutiao", "https://60s.7se.cn/v2/toutiao", "https://60s.viki.moe/v2/toutiao"),
+    "toutiao": ("https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc", "https://60s.crystelf.top/v2/toutiao", "https://60s.7se.cn/v2/toutiao", "https://60s.viki.moe/v2/toutiao"),
 }
 TREND_LABELS = {
     "weibo": "微博",
@@ -4387,32 +4836,59 @@ _TREND_CACHE: dict[str, tuple[float, list]] = {}
 
 
 def _http_get_json(url: str, timeout: int = 8):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Lumi"})
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+    })
     context = ssl.create_default_context()
     context.load_verify_locations(cafile=certifi.where())
     with urllib.request.urlopen(req, timeout=timeout, context=context) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
-def _parse_hot(obj: dict) -> list[dict]:
-    if not isinstance(obj, dict):
-        return []
-    data = obj.get("data")
+_HOT_TITLE_KEYS = ("title", "Title", "word", "name", "keyword")
+_HOT_HOT_KEYS = ("hot", "hot_value", "hot_score", "HotValue", "hotValue", "num", "detail_text")
+_HOT_URL_KEYS = ("url", "Url", "link", "mobil_url")
+
+
+def _pick_str(data: object, keys: tuple[str, ...]) -> str:
+    if not isinstance(data, dict):
+        return ""
+    for key in keys:
+        value = data.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return str(value)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _trend_web_url(url: str) -> str:
+    match = re.fullmatch(r'https?://api\.zhihu\.com/questions/(\d+)', url)
+    return f'https://www.zhihu.com/question/{match.group(1)}' if match else url
+
+
+def _parse_hot(obj: object) -> list[dict]:
+    data = obj.get("data") if isinstance(obj, dict) else None
     if isinstance(data, dict):
         data = data.get("data") or data.get("list") or []
-    out = []
-    if isinstance(data, list):
-        for it in data:
-            if not isinstance(it, dict):
-                continue
-            title = it.get("title") or it.get("word") or it.get("name") or it.get("keyword")
-            if not title:
-                continue
-            out.append({
-                "title": str(title),
-                "hot": str(it.get("hot") or it.get("hot_value") or it.get("hot_score") or it.get("num") or ""),
-                "url": it.get("url") or it.get("link") or it.get("mobil_url") or "",
-            })
+    out: list[dict] = []
+    if not isinstance(data, list):
+        return out
+    for item in data:
+        if isinstance(item, str):
+            if item.strip():
+                out.append({"title": item.strip(), "hot": "", "url": ""})
+            continue
+        if not isinstance(item, dict):
+            continue
+        target = item.get("target") if isinstance(item.get("target"), dict) else {}
+        title = _pick_str(item, _HOT_TITLE_KEYS) or _pick_str(target, _HOT_TITLE_KEYS)
+        if not title:
+            continue
+        hot = _pick_str(item, _HOT_HOT_KEYS) or _pick_str(target.get("metrics_area"), ("text",))
+        url = _pick_str(item, _HOT_URL_KEYS) or _pick_str(target, _HOT_URL_KEYS)
+        out.append({"title": title, "hot": hot, "url": _trend_web_url(url)})
     return out
 
 

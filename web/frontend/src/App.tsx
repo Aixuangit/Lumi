@@ -4,7 +4,7 @@ import type { Page } from './components/Sidebar';
 import ReferenceLibrary from './components/ReferenceLibrary';
 import BrandsPage from './components/BrandsPage';
 import BrandStudio from './components/BrandStudio';
-import { importBrandChat, fetchWorkspace, fetchBrands, bindWorkspaceSessions, fetchSessionBrand, prepareSessionBrand } from './lib/brandApi';
+import { importBrandChat, fetchChatMaterials, fetchWorkspace, fetchBrands, bindWorkspaceSessions, fetchSessionBrand, prepareSessionBrand } from './lib/brandApi';
 import type { Brand, WorkspaceConfig } from './lib/brandApi';
 import { getWorkspaceBrand, setWorkspaceBrand } from './lib/workspace';
 import type { ReferenceSnapshot } from './lib/api';
@@ -68,7 +68,15 @@ export default function App() {
       migrateWorkspaceStorage(data.defaultBrandId);
       const local=loadSessions();
       const bindings=await bindWorkspaceSessions(local.map(s=>({id:s.id,brandId:s.brandId})));
-      const merged=local.map(s=>({...s,brandId:bindings.find(b=>b.id===s.id)?.brandId || s.brandId}));
+      const merged=await Promise.all(local.map(async s=>{
+        const bound={...s,brandId:bindings.find(b=>b.id===s.id)?.brandId || s.brandId};
+        if(!s.importedContext)return bound;
+        try {
+          const materials=await fetchChatMaterials(s.id,'',bound.brandId);
+          return {...bound,importedContext:undefined,materialManifestId:materials.manifestId,
+            messages:s.messages.map(m=>m.importedMaterials?{...m,content:'已关联品牌与参考资料',materials:{sessionId:s.id,manifestId:materials.manifestId,brandId:bound.brandId||''}}:m)};
+        } catch { return bound; } // Preserve old data until the server confirms its manifest.
+      }));
       rememberLoadedSessions(local);
       saveSessions(merged);
       let preferred='';
@@ -111,6 +119,7 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
   const [sessions, setSessions] = useState<ChatSession[]>(() => loadSessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [gatewayStatus, setGatewayStatus] = useState('connecting');
+  const [agentRuntime, setAgentRuntime] = useState('openclaw');
   const [showRecommend, setShowRecommend] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -134,6 +143,7 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     };
     window.addEventListener('hashchange', onHash);
+    onHash();
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const clearOutputsJump = useCallback(() => setOutputsJump(''), []);
@@ -228,6 +238,7 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
       .then((data) => {
         setPersonas(data.personas || []);
         setGatewayStatus(data.gateway ? 'connected' : 'disconnected');
+        setAgentRuntime(data.runtime || 'openclaw');
         // 首次使用：没有任何个性化画像 且 未看过引导 → 推荐配置
         if ((data.personas || []).length === 0 && !onboardingSeen()) {
           setShowRecommend(true);
@@ -236,7 +247,7 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
       .catch(() => {
         setGatewayStatus('disconnected');
       });
-  }, []);
+  }, [settingsOpen]);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId && s.brandId === brandId) || null;
 
@@ -432,6 +443,7 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
       (note) => setStreams((p) => (p[sessionId] ? { ...p, [sessionId]: { ...p[sessionId], stillWorking: note } } : p)),
       references.map(r=>r.id),
       fixedBrand,
+      sessionsRef.current.find(s=>s.id===sessionId)?.materialManifestId,
     );
   }, [appendAssistant, clearStream]);
 
@@ -741,27 +753,25 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
   const handleProfileCreated = useCallback((name: string) => {
     localStorage.setItem(ONBOARDING_SEEN_KEY, '1');
     setShowWizard(false);
-    fetchPersonas().then((list) => {
-      setPersonas(list);
-      setSelectedPersona(name);
-      // 用新画像开一个新会话
-      const newSession = createSession(name);
-      setSessions((prev) => {
-        const updated = [newSession, ...prev];
-        saveSessions(updated);
-        return updated;
-      });
-      setActiveSessionId(newSession.id);
-      setCurrentPage('profile');
-    }).catch(() => {});
+    // 先展示已落盘资料，不让刷新列表失败吞掉创建结果。
+    setPersonas(prev => prev.some(p => p.name === name) ? prev : [...prev, { name, description: '' }]);
+    setSelectedPersona(name);
+    const newSession = createSession(name);
+    setSessions(prev => { const updated = [newSession, ...prev]; saveSessions(updated); return updated; });
+    setActiveSessionId(newSession.id);
+    setCurrentPage('profile');
+    fetchPersonas().then(setPersonas).catch(() => setWorkspaceError('画像已创建，列表刷新失败。可在画像页重试刷新。'));
   }, []);
 
   // 画像删除完成：刷新列表 + 若删的是当前选中的则清空选择
   const handleProfileDeleted = useCallback((name: string) => {
-    fetchPersonas().then((list) => {
-      setPersonas(list);
-      setSelectedPersona((cur) => (cur === name ? '' : cur));
-    }).catch(() => {});
+    setPersonas(prev => prev.filter(p => p.name !== name));
+    setSelectedPersona(cur => cur === name ? '' : cur);
+    setSessions(prev => {
+      const updated = prev.map(s => s.persona === name ? { ...s, persona: undefined } : s);
+      saveSessions(updated); return updated;
+    });
+    fetchPersonas().then(setPersonas).catch(() => setWorkspaceError('画像已删除，列表刷新失败，请重试。'));
   }, []);
 
   // 流式生命周期在 App，页面切换随意——ChatPage 可自由卸载/重挂，回来从 props 读流式态即可。
@@ -781,11 +791,12 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
       case 'brand-studio':
         return <BrandStudio initialBrandId={brandId} initialReferences={brandReferences} onConsumed={consumeBrandReferences} onBrands={()=>setCurrentPage('brands')} onStartChat={async input=>{
           const ns=createSession(selectedPersona || undefined,input.brandId);
+          if(input.operationId)ns.id=input.operationId;
           const imported=await importBrandChat(ns.id,input);
-          ns.title=imported.title;ns.importedContext=imported.context;
-          ns.messages=[{role:'user',content:imported.content,importedMaterials:true}];
+          ns.title=imported.title;ns.materialManifestId=imported.manifestId;
+          ns.messages=[{role:'user',content:`已关联 ${input.referenceIds.length} 份参考资料 · ${input.assetIds?.length||0} 张品牌图片`,importedMaterials:true,materials:{sessionId:ns.id,manifestId:imported.manifestId,brandId:input.brandId}}];
           ns.brandSnapshot=(await fetchSessionBrand(ns.id,input.brandId)).brandSnapshot;
-          const next=[ns,...loadSessions()];saveSessions(next);setSessions(next);
+          const next=[ns,...loadSessions().filter(s=>s.id!==ns.id)];saveSessions(next);setSessions(next);
           saveActiveId(ns.id,input.brandId);
           try {sessionStorage.setItem(`lumi_tab_session:${input.brandId}`,ns.id);} catch { /* optional */ }
           await switchBrand(input.brandId);
@@ -803,6 +814,8 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
           <ChatPage
             key={activeSession.id}
             session={activeSession}
+            personaExists={personas.some(p => p.name === activeSession.persona)}
+            onOpenProfile={() => setCurrentPage('profile')}
             readOnly={!!activeBrand?.archived}
             onModelChange={(model) => setSessions(prev => {
               const next = prev.map(s => s.id === activeSession.id ? {...s, model} : s);
@@ -851,7 +864,7 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
       case 'accounts':
         return <AccountsPage />;
       case 'profile':
-        return <ProfilePage persona={selectedPersona} onNewProfile={() => setShowWizard(true)} onDeleted={handleProfileDeleted} />;
+        return <ProfilePage personas={personas} onRefresh={setPersonas} onUse={handlePersonaChange} persona={selectedPersona} onNewProfile={() => setShowWizard(true)} onDeleted={handleProfileDeleted} />;
       default:
         return null;
     }
@@ -860,10 +873,9 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
   const handlePersonaChange = useCallback((persona: string) => {
     setSelectedPersona(persona);
     setCurrentPage('chat');
-    // 修复：选/切画像不再新建空会话丢上下文。就地把当前会话的画像设为新选的、
-    // 保留会话 id 与历史（画像只是每轮的系统前缀，中途换安全）。想开新线程用「New Chat」。
     const cur = sessionsRef.current.find((s) => s.id === activeSessionId);
-    if (cur) {
+    if (cur?.persona === (persona || undefined)) return;
+    if (cur && cur.messages.length === 0 && !streams[cur.id]) {
       setSessions((prev) => {
         const updated = prev.map((s) =>
           s.id === activeSessionId ? { ...s, persona: persona || undefined } : s);
@@ -871,12 +883,12 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
         return updated;
       });
     } else {
-      // 无活跃会话（极少）才新建
+      // 已有消息时新建对话，避免混入另一个账号的人设。
       const ns = createSession(persona || undefined);
       setSessions((prev) => { const u = [ns, ...prev]; saveSessions(u); return u; });
       setActiveSessionId(ns.id);
     }
-  }, [activeSessionId]);
+  }, [activeSessionId, streams]);
 
   return (
     <div className="app-layout">
@@ -900,6 +912,7 @@ function WorkspaceApp({config,initialBrand}:{config:WorkspaceConfig;initialBrand
         onSessionArchive={handleSessionArchive}
         onNewChat={handleNewChat}
         gatewayStatus={gatewayStatus}
+        agentRuntime={agentRuntime}
         onOpenSettings={() => setSettingsOpen(true)}
       />
       <main className="main-content">

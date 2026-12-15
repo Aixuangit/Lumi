@@ -105,3 +105,7 @@ output/
 *.db
 *.pem
 *.key
+
+# Local media and migration backups
+/data/media/
+/data/material-migration/

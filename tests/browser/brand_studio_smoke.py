@@ -102,7 +102,11 @@ with tempfile.TemporaryDirectory(prefix='lumi-brand-ui-') as scratch:
             page.get_by_label('创作产品',exact=True).select_option(brands[0]['products'][0]['id'])
             page.get_by_label('创作账号',exact=True).select_option(brands[0]['accounts'][0]['id'])
             page.get_by_label('创作目标',exact=True).fill('新品带饭教程')
-            page.get_by_role('button',name='导入资料并开始新对话',exact=True).click()
+            page.get_by_text('品牌图片（可选） · 已选 0 张',exact=True).click()
+            page.get_by_label('选择品牌图片 品牌商品',exact=True).check()
+            with page.expect_response(lambda r:'/api/brand-chat-import' in r.url) as imported_response:
+                page.get_by_role('button',name='导入资料并开始新对话',exact=True).click()
+            imported_result=imported_response.value.json()
             summary=page.get_by_text('已导入品牌与参考资料 · 展开查看完整内容',exact=True)
             expect(summary).to_be_visible()
             summary.click()
@@ -112,11 +116,20 @@ with tempfile.TemporaryDirectory(prefix='lumi-brand-ui-') as scratch:
             assert page.get_by_role('button',name='生成文案与图片方案',exact=True).count()==0
             assert page.get_by_role('button',name='重试',exact=True).count()==0
             stored=page.evaluate("JSON.parse(localStorage.getItem('lumi_sessions'))")
-            imported=next(s for s in stored if s.get('importedContext'))
-            assert 'localPath' in imported['importedContext']
+            imported=next(s for s in stored if s.get('materialManifestId'))
+            assert not imported.get('importedContext')
+            assert 'localPath' not in json.dumps(imported)
+            manifest=context.request.get(base+'/api/brand-chat-materials/'+imported['id'],params={'brandId':bid}).json()
+            assert len(manifest['media'])==3
+            assert all(context.request.get(base+m['url']).ok for m in manifest['media'])
+            # Simulate an old browser returning with the full importedContext.
+            page.evaluate('''({id,context,content})=>{const items=JSON.parse(localStorage.getItem('lumi_sessions'));const s=items.find(s=>s.id===id);s.importedContext=context;delete s.materialManifestId;s.messages[0].content=content;delete s.messages[0].materials;localStorage.setItem('lumi_sessions',JSON.stringify(items));}''',{'id':imported['id'],'context':imported_result['context'],'content':imported_result['content']})
             page.reload()
             page.locator('.nav-item').filter(has_text='对话').click()
             expect(page.get_by_text('已导入品牌与参考资料 · 展开查看完整内容',exact=True)).to_be_visible()
+            refreshed=page.evaluate("JSON.parse(localStorage.getItem('lumi_sessions'))")
+            migrated=next(s for s in refreshed if s['id']==imported['id'])
+            assert migrated.get('materialManifestId') and not migrated.get('importedContext')
             shots=ROOT/'output/ui-previews';shots.mkdir(parents=True,exist_ok=True)
             page.screenshot(path=str(shots/'lumi-brand-chat-import-light.png'),full_page=True,animations='disabled')
             page.get_by_role('button',name='切换到夜间模式',exact=True).click()
@@ -133,9 +146,7 @@ with tempfile.TemporaryDirectory(prefix='lumi-brand-ui-') as scratch:
             page.locator('textarea').press('Enter')
             expect(page.get_by_text('mock reply',exact=True)).to_be_visible()
             assert len(requests)==1
-            assert '参考主题：上班族使用教程' in requests[0]['message']
-            assert 'localPath' in requests[0]['message']
-            assert '请根据导入资料写一篇教程' in requests[0]['message']
+            assert requests[0]['message']=='请根据导入资料写一篇教程'
             assert not errors,errors
             browser.close()
         print('PASS: brand/reference import creates a persistent new chat with full material and no model calls or creation drafts.')

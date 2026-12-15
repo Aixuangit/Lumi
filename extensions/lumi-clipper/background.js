@@ -1,4 +1,7 @@
-importScripts('extract.js','xiaohongshu.js');
+importScripts('extract.js','xiaohongshu.js','api-client.js','feishu.js');
+// Keep pairing and app credentials out of content-script storage access.
+void chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
+void chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true});
 async function ensureMenus() {
  await chrome.contextMenus.removeAll();
  chrome.contextMenus.create({id:'lumi-root',title:'保存到 lumi',contexts:['page','selection','link','image','video']});
@@ -51,9 +54,59 @@ async function collect(tab,info={}) {
  }catch(e){data={error:e.message,sourceUrl:targetUrl,title:'小红书链接',body:'',author:'',images:[],kind:'webpage',platform:lumiXhs.isLink(targetUrl)?'xiaohongshu':'',captureStatus:'failed',retryTabId:tab?.id,retryInfo:info};}
  const id=crypto.randomUUID();await chrome.storage.session.set({[id]:data});await chrome.tabs.create({url:chrome.runtime.getURL('collect.html')+'#'+id});
 }
-chrome.action.onClicked.addListener(tab=>collect(tab));
 chrome.contextMenus.onClicked.addListener((info,tab)=>{if(info.menuItemId!=='lumi-root')void collect(tab,info);});
+async function saveCurrentNote(tab){
+ const data=await readXhs(tab.id,tab.url);
+ return await saveLumiData(data);
+}
+async function saveLumiData(data){
+ try{
+  const saved=await lumiClient.request('/api/clipper',{
+   title:data.title,body:data.body,sourceUrl:data.sourceUrl,author:data.author,
+   platform:data.platform,noteId:data.noteId,kind:data.kind,tags:data.tags||[],
+   images:data.images||[],imageOrder:data.imageOrder||[],captureStatus:data.captureStatus,
+   downloadVideo:data.kind==='video',
+  });
+  return {ok:true,title:saved.title,captureStatus:data.captureStatus,imageCount:data.images?.length||0};
+ }catch(error){
+  if(error.status===409&&error.detail?.existingIds?.length)return {ok:true,duplicate:true};
+  throw error;
+ }
+}
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
- if(sender.id!==chrome.runtime.id||message.type!=='retryCapture')return;
+ if(sender.id!==chrome.runtime.id)return;
+ if(message.type==='sidepanelCapture'){
+  if(sender.url!==chrome.runtime.getURL('sidepanel.html')){reply({error:'请在 Lumi 侧边栏中采集'});return}
+  (async()=>{
+   if(!['lumi','feishu'].includes(message.destination))throw Error('不支持的采集目的地');
+   const tab=await chrome.tabs.get(message.tabId);
+   if(!/^https?:\/\//.test(tab.url||''))throw Error('请打开普通网页或笔记详情');
+   if(tab.url!==message.targetUrl)throw Error('页面已切换，请重新采集');
+   let data;
+   if(lumiXhs.isLink(tab.url))data=await readXhs(tab.id,tab.url);
+   else if(/(^|\.)xiaohongshu\.com$/.test(new URL(tab.url).hostname))throw Error('请先打开一篇小红书笔记详情');
+   else{data=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:extractPage}))[0]?.result;if(!data)throw Error('页面读取失败，请刷新后重试')}
+   if(message.destination==='lumi')return await saveLumiData(data);
+   const permitted=await chrome.permissions.contains({origins:['https://open.feishu.cn/*']});if(!permitted)throw Error('请先在飞书设置中连接目标表格');
+   const {feishuConfig}=await chrome.storage.local.get('feishuConfig');if(!feishuConfig)throw Error('请先设置飞书目标表格');
+   if(feishuConfig.mapping?.attachments&&data.images?.length&&!await chrome.permissions.contains({origins:lumiFeishu.imageOrigins}))throw Error('请在飞书设置中重新保存字段设置，允许读取小红书图片 CDN 后上传附件');
+   return {...await new lumiFeishu.Client(feishuConfig).save(data),captureStatus:data.captureStatus};
+  })().then(reply,error=>reply({error:error.message}));return true;
+ }
+ if(message.type==='captureCurrentNote'){
+  // sender.url belongs to the document at load time; SPA details can open
+  // from a search/profile document without changing that URL.
+  let origin;try{origin=new URL(sender.url)}catch{}
+  if(sender.frameId!==0||!sender.tab?.id||origin?.protocol!=='https:'||!['www.xiaohongshu.com','xiaohongshu.com'].includes(origin?.hostname)){
+   reply({error:'请在小红书笔记详情页使用采集按钮'});return;
+  }
+  (async()=>{
+   const tab=await chrome.tabs.get(sender.tab.id);
+   if(!lumiXhs.isLink(tab.url)||new URL(tab.url).origin!==origin.origin)throw Error('请先打开笔记详情');
+   if(message.targetUrl&&(!lumiXhs.isLink(message.targetUrl)||lumiXhs.noteId(message.targetUrl)!==lumiXhs.noteId(tab.url)))throw Error('页面已切换，请重新采集');
+   return await saveCurrentNote(tab);
+  })().then(reply,e=>reply({error:e.message}));return true;
+ }
+ if(message.type!=='retryCapture')return;
  (async()=>{const tab=await chrome.tabs.get(message.tabId);await collect(tab,message.info||{});return {ok:true}})().then(reply,e=>reply({error:e.message}));return true;
 });

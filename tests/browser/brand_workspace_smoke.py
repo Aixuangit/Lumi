@@ -134,6 +134,7 @@ def main():
                     second.reload();expect(second.get_by_label('切换品牌')).to_have_value(b)
                     # Unsaved brand edits require an explicit three-way choice.
                     page.locator('.nav-item').filter(has_text='品牌').first.click()
+                    page.get_by_text('品牌资料',exact=True).click()
                     page.get_by_label('品牌介绍',exact=True).fill('改动未保存')
                     page.get_by_label('切换品牌').select_option(b)
                     expect(page.get_by_role('dialog',name='未保存品牌修改')).to_be_visible()

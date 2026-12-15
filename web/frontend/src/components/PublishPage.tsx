@@ -504,10 +504,12 @@ export default function PublishPage({ persona, brandId, brandName, readOnly=fals
         <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) setQrOpen(false); }}>
           <div className="modal" role="dialog" aria-modal="true" aria-label="小红书手机扫码发布" style={{ maxWidth: 440 }}>
             <h3>小红书 · 手机扫码发布</h3>
-            <p>手机和电脑需在同一 Wi-Fi，电脑需保持运行。扫码后在手机预览页点「打开小红书」。无需在 lumi 登录小红书。</p>
-            {qrBusy && <p>正在生成内容快照和二维码…</p>}
+            <p>电脑需保持运行并联网。iPhone / iPad 用 Safari 扫描 HTTPS 二维码后，点击「保存全部图片到相册」，在系统分享面板选择「存储图像」，复制文案后打开小红书手动选图或选视频并粘贴；跳转不会自动导入内容。安卓可在预览页尝试打开小红书。无需在 lumi 登录小红书。</p>
+            {qrBusy && <p>正在建立 HTTPS 中转并生成二维码，首次可能需要约 30 秒…</p>}
             {qrError && <p role="alert" style={{ color: 'var(--red)' }}>{qrError}</p>}
             {qrTask && <>
+              {qrTask.warning && <p role="alert" style={{ color: 'var(--red)' }}>{qrTask.warning}</p>}
+              {qrTask.secure && <p>HTTPS 链接及图片通过 Cloudflare 临时中转，无需同一 Wi-Fi；请仅分享给需要访问的人。</p>}
               {qrTask.options.length > 1 && <label>电脑网络地址
                 <select className="field" value={qrAddress} onChange={(e) => setQrAddress(Number(e.target.value))}>
                   {qrTask.options.map((o, i) => <option key={o.address} value={i}>{o.address}</option>)}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lumi 采集侧边栏</title><link rel="stylesheet" href="sidepanel.css"></head>
+<body>
+ <header><div class="brand"><img src="panda.png" alt=""><div><strong>Lumi</strong><span>把灵感收进工作流</span></div></div><button id="options" class="icon-button" aria-label="Lumi 连接设置" title="Lumi 连接设置">⚙</button></header>
+ <main>
+  <section class="source-card"><span class="eyebrow">当前页面</span><h1 id="pageTitle">正在读取页面信息…</h1><p id="pageDomain" class="muted"></p><p class="hint">打开笔记详情，再选择保存位置。正文和图片只在点击采集时读取。</p></section>
+  <section aria-label="采集目的地"><div class="section-title"><h2>采集到</h2><span class="badge">单篇采集</span></div>
+   <button id="captureLumi" class="destination"><span class="destination-icon lumi">L</span><span><strong>Lumi 资料库</strong><small>正文保存到本机 · 图片后台下载</small></span><span class="arrow">↗</span></button>
+   <button id="captureFeishu" class="destination"><span class="destination-icon feishu">F</span><span><strong>飞书多维表格</strong><small id="feishuTarget">设置表格后，每篇笔记新增一条记录</small></span><span class="arrow">↗</span></button>
+  </section>
+  <div id="status" role="status" aria-live="polite" hidden></div><a id="resultLink" target="_blank" rel="noopener noreferrer" hidden>在飞书中查看 ↗</a>
+  <details id="feishuSettings"><summary><span>飞书设置</span><small id="connectionState">未连接</small></summary>
+   <form id="connectionForm">
+    <p class="hint">使用飞书企业自建应用。为应用开通多维表格读写权限，并将应用添加为目标表格的协作者。</p>
+    <label>App ID<input id="appId" placeholder="cli_…" autocomplete="off" required></label>
+    <label>App Secret<input id="appSecret" type="password" autocomplete="off" required></label>
+    <label>目标数据表链接<input id="tableUrl" type="url" placeholder="https://…feishu.cn/base/…?table=tbl…" required></label>
+    <p class="hint">复制具体数据表的链接，需包含 table=。应用凭证只保存在本机扩展中，仅用于连接飞书。</p>
+    <button id="connect" type="submit" class="primary">连接并读取字段</button>
+   </form>
+   <div id="mappingSection" hidden><div class="section-title"><h3>字段对应</h3><button id="initialize" class="text-button">补齐推荐字段</button></div><p class="hint">标题、正文、来源链接为必填。图片附件请选择附件字段（如「封面截图」），按顺序上传全部图片；图片链接可单独保留。映射笔记ID可防止重复写入。</p><div id="mapping"></div><button id="saveMapping" class="primary">保存字段设置</button></div>
+   <button id="disconnect" class="text-button danger">清除飞书连接</button>
+  </details>
+  <p class="footnote">采集到飞书会发送笔记标题、正文、作者及已匹配字段。映射图片附件后会读取小红书图片 CDN 并上传至飞书，支持 JPG、PNG、GIF、WebP，每张最多 20 MB、每篇最多 50 张。视频文件暂不上传。</p>
+ </main><footer><span id="version"></span><span>浏览不中断，灵感不丢失</span></footer>
+ <script src="xiaohongshu.js"></script><script src="feishu.js"></script><script type="module" src="sidepanel.js"></script>
+</body></html>

@@ -29,7 +29,7 @@ def studio(tmp_path):
     mid = refs.add_media(r['id'], original, 'image/png', '参考卡片.png')
     b = store.save_brand(brand())
     a = store.add_asset(b['id'], original, '真实商品', 'product')['assets'][0]
-    payload = {'brandId': b['id'], 'productId': 'p', 'accountId': 'a', 'referenceIds': [r['id']], 'mediaIds': [mid], 'goal': '产品教程'}
+    payload = {'brandId': b['id'], 'productId': 'p', 'accountId': 'a', 'referenceIds': [r['id']], 'mediaIds': [mid], 'assetIds':[a['id']], 'goal': '产品教程'}
     c = store.create(payload, lambda n: '亲切语气，不改变事实')
     return store, r, mid, a, c
 
@@ -170,7 +170,7 @@ def test_product_and_account_independently_optional(studio,product_id,account_id
     store,r,mid,asset,existing=studio;calls=[]
     def loader(name):calls.append(name);return '所选账号画像'
     c=store.create({'brandId':existing['brand']['id'],'productId':product_id,'accountId':account_id,
-                    'referenceIds':[r['id']],'mediaIds':[mid],'goal':'根据品牌复刻参考内容'},loader)
+                    'referenceIds':[r['id']],'mediaIds':[mid],'assetIds':[asset['id']],'goal':'根据品牌复刻参考内容'},loader)
     assert (c['product'] is not None)==bool(product_id)
     assert (c['account'] is not None)==bool(account_id)
     assert calls==(['作者'] if account_id else [])
@@ -197,14 +197,13 @@ def test_brand_without_products_or_accounts_and_invalid_selected_ids(studio):
 
 def test_chat_import_preserves_full_material_without_creation(studio):
     store, ref, mid, asset, creation = studio
-    payload = {'sessionId':'chat-import-test','brandId':creation['brand']['id'], 'productId':'p', 'accountId':'a', 'referenceIds':[ref['id']], 'goal':'新的目标'}
+    payload = {'sessionId':'chat-import-test','brandId':creation['brand']['id'], 'productId':'p', 'accountId':'a', 'referenceIds':[ref['id']], 'assetIds':[asset['id']], 'goal':'新的目标'}
     imported = store.import_chat(payload, lambda _: '完整账号画像')
     assert '参考文案与中文 emoji🐼' in imported['content']
     assert '完整账号画像' in imported['content'] and 'https://example.com/a' in imported['content']
     assert len(store.creations()) == 1
     assert store.get(creation['id'])['jobs'] == []
-    snapshot = next((store.root/'chats').glob('*/context.json'))
-    data = json.loads(snapshot.read_text())['data']
+    data = store.material_manifest(payload['sessionId'], imported['manifestId'])['data']
     media_path = Path(data['参考资料'][0]['media'][0]['localPath'])
     asset_path = Path(data['品牌']['assets'][0]['localPath'])
     assert media_path.is_file() and asset_path.is_file()
@@ -222,3 +221,99 @@ def test_chat_import_optional_fields_and_invalid_selection(studio):
     with pytest.raises(HTTPException): store.import_chat({**payload, 'sessionId':'../escape'}, lambda _: '')
     with pytest.raises(HTTPException): store.import_chat({**payload, 'productId':'foreign'}, lambda _: '')
     with pytest.raises(HTTPException): store.import_chat({**payload, 'referenceIds':[]}, lambda _: '')
+
+
+def test_chat_import_reuses_original_assets_without_encoding(studio, monkeypatch):
+    store, ref, mid, asset, creation = studio
+    source = store.asset_path(asset['id'])
+    original = source.read_bytes()
+    # Uploaded assets have already been validated; importing must not decode them again.
+    monkeypatch.setattr(Image, 'open', lambda *_: pytest.fail('chat import re-encoded an asset'))
+    result = store.import_chat({'sessionId': 'original-assets', 'brandId': creation['brand']['id'],
+                                'referenceIds': [ref['id']], 'assetIds': [asset['id']]}, lambda _: '')
+    data = json.loads(result['context'].split('\n', 1)[1])
+    snapshot = Path(data['品牌']['assets'][0]['localPath'])
+    assert snapshot == source and snapshot.read_bytes() == original
+    assert not (store.root/'chats').exists()
+    # A replacement is a different immutable object, never an in-place overwrite.
+    other = source.parent/'replacement.png'
+    other.write_bytes(b'new source')
+    store.media_store.ingest(other)
+    assert snapshot.read_bytes() == original
+
+
+def test_chat_import_file_work_runs_outside_event_loop(studio, monkeypatch):
+    import threading
+
+    store, ref, mid, asset, creation = studio
+    app = FastAPI()
+    manager = BrandManager(store, Path(__file__).resolve().parents[1], lambda: {}, lambda *_: None)
+    app.include_router(brand_routes(store, manager, lambda _: '', lambda: {}))
+    loop_threads, import_threads = [], []
+
+    @app.middleware('http')
+    async def record_loop_thread(request, call_next):
+        loop_threads.append(threading.get_ident())
+        return await call_next(request)
+
+    original_import = store.import_chat
+    def tracked_import(*args):
+        import_threads.append(threading.get_ident())
+        return original_import(*args)
+    monkeypatch.setattr(store, 'import_chat', tracked_import)
+    with TestClient(app) as client:
+        response = client.post('/api/brand-chat-import', json={
+            'sessionId': 'worker-import', 'brandId': creation['brand']['id'], 'referenceIds': [ref['id']]})
+    assert response.status_code == 200
+    assert len(import_threads) == 1 and import_threads[0] != loop_threads[0]
+
+
+def test_local_asset_folder_refresh_and_snapshot(studio, tmp_path):
+    store, ref, mid, uploaded, creation = studio
+    folder = tmp_path/'品牌素材'
+    (folder/'商品').mkdir(parents=True)
+    image = folder/'商品'/'实拍.jpg'
+    Image.new('RGB', (24, 32), 'red').save(image)
+    (folder/'说明.txt').write_text('不是图片')
+    original = store.brand(creation['brand']['id'])
+    saved = store.save_brand({**original, 'assetFolder': str(folder)}, original['id'])
+    local = next(a for a in saved['assets'] if a.get('source') == 'folder')
+    assert local['name'] == '商品/实拍.jpg'
+    assert store.asset_path(local['id']) == image
+    assert uploaded['id'] in {a['id'] for a in saved['assets']}
+    payload = {'brandId': saved['id'], 'referenceIds': [ref['id']], 'mediaIds': [mid], 'assetIds':[local['id']], 'goal': '测试本地素材'}
+    snapshot = store.create(payload, lambda _: '')
+    snapshot_path = store.root/'creations'/snapshot['id']/(local['id']+'.png')
+    assert Image.open(snapshot_path).format == 'JPEG'
+    chat = store.import_chat({**payload, 'sessionId': 'local-assets', 'assetIds': [local['id']]}, lambda _: '')
+    data = json.loads(chat['context'].split('\n', 1)[1])
+    chat_path = Path(next(a for a in data['品牌']['assets'] if a['id'] == local['id'])['localPath'])
+    image.unlink()
+    assert not any(a.get('source') == 'folder' for a in store.brand(saved['id'])['assets'])
+    assert snapshot_path.is_file() and chat_path.is_file()
+    with pytest.raises(HTTPException): store.asset_path(local['id'])
+    Image.new('RGB', (10, 10), 'blue').save(folder/'新素材.webp')
+    assert any(a['name'] == '新素材.webp' for a in store.brand(saved['id'])['assets'])
+    cleared = store.save_brand({**store.brand(saved['id']), 'assetFolder': ''}, saved['id'])
+    assert all(a.get('source') != 'folder' for a in cleared['assets'])
+    assert (folder/'新素材.webp').is_file()
+
+
+def test_local_asset_folder_validation_and_unavailable(studio, tmp_path):
+    store, ref, mid, asset, creation = studio
+    b = store.brand(creation['brand']['id'])
+    for path in ('relative/path', str(tmp_path/'missing')):
+        with pytest.raises(HTTPException): store.save_brand({**b, 'assetFolder': path}, b['id'])
+    folder = tmp_path/'local'; folder.mkdir()
+    outside = tmp_path/'private.png'; Image.new('RGB', (10, 10)).save(outside)
+    (folder/'linked.png').symlink_to(outside)
+    (folder/'broken.jpg').write_text('broken image')
+    b = store.save_brand({**b, 'assetFolder': str(folder)}, b['id'])
+    assert not any(a['name'] == 'linked.png' for a in b['assets'])
+    broken = next(a for a in b['assets'] if a.get('source') == 'folder')
+    with pytest.raises(HTTPException, match='损坏'): store.asset_path(broken['id'])
+    (folder/'linked.png').unlink(); (folder/'broken.jpg').unlink(); folder.rmdir()
+    assert store.brand(b['id'])['assetFolderError']
+    with pytest.raises(HTTPException, match='文件夹'):
+        store.create({'brandId': b['id'], 'referenceIds': [ref['id']], 'goal': '测试'}, lambda _: '')
+    assert store.save_brand({**b, 'assetFolder': ''}, b['id'])['assetFolder'] == ''

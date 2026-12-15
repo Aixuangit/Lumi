@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react';
 import type { ChatMessage } from '../lib/store';
 import { renderMarkdown } from '../lib/sanitize';
 import { linkifyOutputs, externalizeMediaLinks } from '../lib/linkifyOutputs';
+import { extractArtifacts } from '../lib/artifacts';
+import ArtifactGallery from './ArtifactGallery';
 import { IconCopy, IconCheck, IconRetry } from './icons';
+import { fetchChatMaterials } from '../lib/brandApi';
 
 export interface BubbleActions {
   onCopy: () => void;
@@ -17,6 +20,29 @@ interface MessageBubbleProps {
   activity?: string;
   stillWorking?: string;   // 防呆心跳提示（未卡住）；仅流式时的独立提示，不替代思考/活动
   actions?: BubbleActions;
+}
+
+function ImportedMaterials({message}:{message:ChatMessage}) {
+  const [detail,setDetail]=useState('');
+  const [media,setMedia]=useState<{id:string;name:string;mime:string;url:string}[]>([]);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState('');
+  const load=async()=>{
+    if(!message.materials||detail||loading)return;
+    setLoading(true);setError('');
+    try {
+      const m=message.materials;
+      const result=await fetchChatMaterials(m.sessionId,m.manifestId,m.brandId);
+      setDetail(result.content);setMedia(result.media.map(m=>({...m,url:window.location.pathname.replace(/\/index\.html$/,'').replace(/\/$/,'')+m.url})));
+    } catch(e) {setError(e instanceof Error?e.message:'资料读取失败');}
+    finally {setLoading(false);}
+  };
+  return <details onToggle={e=>{if(e.currentTarget.open)void load();}}><summary>已导入品牌与参考资料 · 展开查看完整内容</summary>
+    <div style={{whiteSpace:'pre-wrap'}}>{detail||message.content}</div>
+    {loading&&<p role="status">正在读取资料…</p>}
+    {error&&<p role="alert">{error} <button className="btn btn-sm" onClick={()=>void load()}>重试</button></p>}
+    <div className="brand-assets">{media.filter(m=>m.mime.startsWith('image/')).map((m,index)=><div key={`${m.id}:${index}`}><img loading="lazy" src={m.url} alt={m.name}/><small>{m.name}</small></div>)}</div>
+  </details>;
 }
 
 function ActionBar({ actions }: { actions: BubbleActions }) {
@@ -39,14 +65,15 @@ function ActionBar({ actions }: { actions: BubbleActions }) {
 }
 
 export default function MessageBubble({ message, isStreaming, thinking, activity, stillWorking, actions }: MessageBubbleProps) {
-  const html = useMemo(() => {
-    if (message.role === 'user') return '';
+  const rendered = useMemo(() => {
+    if (message.role === 'user') return { html: '', artifacts: [] };
     // 助手正文里裸露的产物路径先转成前端可用链接（文件直开、图片内联、目录跳内容库）。
     // 流式中不转换：路径/围栏代码块可能被 SSE token 从中间切开（扩展名没收全会被
     // 误判成目录、未闭合的 ``` 会误伤命令示例里的 outputs/），转换只在流式结束后
     // 对完整正文做一次，避免闪烁成错误链接再跳变。
     const body = isStreaming ? message.content : linkifyOutputs(message.content);
-    return externalizeMediaLinks(renderMarkdown(body));
+    const html = externalizeMediaLinks(renderMarkdown(body));
+    return isStreaming ? { html, artifacts: [] } : extractArtifacts(html);
   }, [message.content, message.role, isStreaming]);
 
   // ---- 用户消息 ----
@@ -57,7 +84,7 @@ export default function MessageBubble({ message, isStreaming, thinking, activity
     return (
       <div className="message-row user">
         <div className="msg-col user">
-          <div className="message-bubble user">{message.importedMaterials ? <details><summary>已导入品牌与参考资料 · 展开查看完整内容</summary><div style={{whiteSpace:'pre-wrap'}}>{message.content}</div></details> : message.content}</div>
+          <div className="message-bubble user">{message.importedMaterials ? <ImportedMaterials message={message}/> : message.content}</div>
           {message.references?.map(r=><div className="attach-chip" key={r.id}>📚 {r.title} · 引用快照</div>)}
           {actions && <ActionBar actions={actions} />}
         </div>
@@ -117,7 +144,8 @@ export default function MessageBubble({ message, isStreaming, thinking, activity
       <div className="msg-col assistant">
         <div className="message-bubble assistant">
           {livePanel}
-          {message.content && <div dangerouslySetInnerHTML={{ __html: html }} />}
+          {message.content && <div dangerouslySetInnerHTML={{ __html: rendered.html }} />}
+          {!isStreaming && rendered.artifacts.length > 0 && <ArtifactGallery artifacts={rendered.artifacts} />}
           {isStreaming && <span className="streaming-cursor" />}
         </div>
         {actions && !isStreaming && <ActionBar actions={actions} />}

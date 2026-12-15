@@ -20,3 +20,28 @@ node tests/test_xhs_clipper.js
 ```
 
 该测试自行启动 7871 隔离服务，创建临时扩展和 Chromium 配置，结束后清理。测试扩展预授予模拟小红书站点权限；不修改用户 Chrome。短链测试通过临时页执行跳转；为了让 Playwright 在 API 创建的标签页开始导航前安装路由，测试夹具延迟导航，并屏蔽真实站点 DNS。测试夹具不打包进正式插件。真实 Chrome 采集与真实图片下载需另行验收。
+
+账号画像独立验收（临时画像目录与隔离服务，不调用模型、不修改真实画像）：
+
+```sh
+.venv/bin/python tests/browser/profile_smoke.py
+```
+
+覆盖画像列表、切页草稿恢复、保存失败重试、刷新持久化、应用到创作、切换账号新建对话、新建时列表刷新失败、后台完善成功/失败与删除。预览截图写入 `/tmp/lumi-profile-library.png`。
+
+执行引擎设置验收（临时配置、无模型调用）：
+
+```sh
+.venv/bin/python tests/browser/harness_smoke.py
+```
+
+覆盖引擎选择、原生模型列表、Codex 权限设置、保存、模型隔离和刷新恢复。
+
+聊天产物画廊与 Markdown 预览验收（独立临时品牌与文件，不调用模型）：
+
+```sh
+.venv/bin/python tests/browser/artifact_gallery_smoke.py
+```
+
+覆盖画廊去重、键盘翻页、文稿表格与相对图片、HTML 沙箱、加载失败、文件深链接、跨品牌拒绝和窄屏布局。
+截图输出到 `/tmp/lumi-artifact-gallery.png` 与 `/tmp/lumi-markdown-preview.png`。

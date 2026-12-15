@@ -2,7 +2,7 @@
 (function(scope){
  const hosts=new Set(['www.xiaohongshu.com','xiaohongshu.com','xhslink.cn','www.xhslink.cn','xhslink.com','www.xhslink.com']);
  const unwrap=v=>{for(let i=0;i<4&&v&&typeof v==='object';i++){const key=['value','_value','_rawValue'].find(k=>Object.prototype.hasOwnProperty.call(v,k));if(!key)break;v=v[key]}return v};
- const noteId=url=>{try{const u=new URL(url);return u.pathname.match(/\/(?:explore|discovery\/item|user\/profile\/[0-9a-f]{24})\/([^/?#]+)/)?.[1]||u.searchParams.get('noteId')||u.searchParams.get('note_id')||''}catch{return ''}};
+ const noteId=url=>{try{const u=new URL(url);return u.pathname.match(/\/(?:explore|search_result|discovery\/item|user\/profile\/[0-9a-f]{24})\/([^/?#]+)/)?.[1]||u.searchParams.get('noteId')||u.searchParams.get('note_id')||''}catch{return ''}};
  const isLink=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&hosts.has(u.hostname)&&(Boolean(noteId(url))||/xhslink\.(cn|com)$/.test(u.hostname))}catch{return false}};
  const http=u=>{if(typeof u!=='string')return '';if(u.startsWith('//'))u='https:'+u;try{const p=new URL(u);return ['http:','https:'].includes(p.protocol)&&!p.username&&!p.password?u:''}catch{return ''}};
  function fromState(state,id,sourceUrl){

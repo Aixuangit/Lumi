@@ -253,3 +253,16 @@ def test_manifest_and_output_path_scripts_use_explicit_brand(workspace):
     archived=subprocess.run([sys.executable,str(scripts/'manifest.py'),'--brand-id',b['id'],'meta','--topic','测试主题','--title','归档后修改'],env=env,capture_output=True,text=True)
     assert archived.returncode!=0
     assert json.loads(manifest.read_text())['title']=='品牌作品'
+
+
+def test_markdown_extension_is_readable_with_brand_access(api):
+    client, workspace, brand_a, brand_b = api
+    project = workspace.store.outputs / (brand_a['id'] + '-文稿')
+    project.mkdir()
+    (project / 'report.markdown').write_text('# 文稿标题\n\n| 日期 | 内容 |\n', encoding='utf-8')
+    path = project.name + '/report.markdown'
+    response = client.get('/api/output/' + path, params={'brandId': brand_a['id']})
+    assert response.status_code == 200
+    assert response.json()['isBinary'] is False
+    assert response.json()['content'].startswith('# 文稿标题')
+    assert client.get('/api/output/' + path, params={'brandId': brand_b['id']}).status_code == 403

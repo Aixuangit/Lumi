@@ -201,8 +201,9 @@ def test_xhs_duplicate_identity_and_image_order(store):
  id='6ac0c4c500000000140399b7'
  r=item(store,sourceUrl=f'https://www.xiaohongshu.com/explore/{id}?xsec_token=first',captureStatus='complete',imageOrder=[2,4])
  assert r['noteId']==id and r['imageOrder']==[2,4]
- with pytest.raises(HTTPException) as e:item(store,sourceUrl=f'https://www.xiaohongshu.com/discovery/item/{id}?xsec_token=second')
- assert e.value.status_code==409
+ for path in ('discovery/item','search_result'):
+  with pytest.raises(HTTPException) as e:item(store,sourceUrl=f'https://www.xiaohongshu.com/{path}/{id}?xsec_token=second')
+  assert e.value.status_code==409
  app=FastAPI();app.include_router(routes(store,DownloadManager(store)));c=TestClient(app)
  p={'title':'新图文','sourceUrl':f'https://www.xiaohongshu.com/discovery/item/{id}?xsec_token=second','updateId':r['id'],'images':[]}
  assert c.post('/api/clipper',json=p).status_code==200

@@ -11,3 +11,5 @@
 TIMEOUT_PRODUCE = 7200   # 制作层：生视频 / 多镜合成给足时间
 TIMEOUT_DIRECT = 300     # 轻量直接执行层
 TIMEOUT_CHAT = TIMEOUT_PRODUCE   # chat 可能中途触发制作任务，按制作层预算
+
+TIMEOUT_HARNESS_CANCEL = 2  # 原生 ACP 取消确认预算

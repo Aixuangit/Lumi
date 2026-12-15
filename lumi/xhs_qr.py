@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,8 @@ import segno
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
+
+from lumi.xhs_https import HttpsTunnel
 
 TTL = 30 * 60
 IMAGE_TYPES = {'.png', '.jpg', '.jpeg', '.webp'}
@@ -118,9 +121,11 @@ class XhsQrBridge:
         self.server = None
         self.thread = None
         self.sock = None
+        self.tunnel = HttpsTunnel()
         self.app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
         self.app.add_api_route('/bridge/{token}', self.preview, methods=['GET'])
         self.app.add_api_route('/bridge/{token}/media/{index}', self.media, methods=['GET', 'HEAD'])
+        self.app.add_api_route('/bridge/{token}/images.zip', self.images_archive, methods=['GET', 'HEAD'])
 
     def _purge(self):
         for token, task in list(self.tasks.items()):
@@ -143,7 +148,9 @@ class XhsQrBridge:
                 raise ValueError(f'手机中转端口 {self.port} 无法使用（可能已被占用），请关闭占用程序后重试') from exc
             self.port = sock.getsockname()[1]
             self.sock = sock
-            self.server = uvicorn.Server(uvicorn.Config(self.app, log_level='error', access_log=False, lifespan='off'))
+            self.server = uvicorn.Server(uvicorn.Config(
+                self.app, log_level='error', access_log=False, lifespan='off',
+                proxy_headers=True, forwarded_allow_ips='127.0.0.1'))
             self.thread = threading.Thread(target=self.server.run, kwargs={'sockets': [sock]}, daemon=True)
             self.thread.start()
             for _ in range(100):
@@ -157,6 +164,8 @@ class XhsQrBridge:
             raise ValueError('手机中转服务启动失败，请检查端口或防火墙后重试')
 
     def stop(self):
+        with self.lock:
+            self.tunnel.stop()
         if self.server:
             self.server.should_exit = True
         if self.thread:
@@ -170,15 +179,23 @@ class XhsQrBridge:
 
     def create(self, title: str, body: str, tags: str, paths: list[Path]) -> dict:
         title, content, kind = validate_content(title, body, tags, paths)
-        addresses = lan_addresses()
-        if not addresses:
-            raise ValueError('未找到局域网地址，请让电脑连接 Wi-Fi 后重试')
         self.start()
         with self.lock:
             self._purge()
             if len(self.tasks) >= 32:
                 raise ValueError('有效二维码过多，请等待旧二维码过期后重试')
+            warning = ''
+            try:
+                origin = self.tunnel.start(self.port)
+                endpoints = [('HTTPS · 支持 iPhone 批量保存', origin)]
+            except ValueError as exc:
+                addresses = lan_addresses()
+                if not addresses:
+                    raise ValueError(str(exc) + '；也未找到可用的局域网地址') from exc
+                warning = str(exc) + '。当前为局域网 HTTP 二维码，iPhone 无法调用系统批量保存，请重新生成 HTTPS 二维码。'
+                endpoints = [(address, f'http://{address}:{self.port}') for address in addresses]
             directory = Path(tempfile.mkdtemp(prefix='lumi-xhs-'))
+            token = None
             try:
                 files = []
                 for i, path in enumerate(paths):
@@ -189,14 +206,17 @@ class XhsQrBridge:
                 task = Task(title, content, kind, tuple(files), directory, time.time() + TTL)
                 self.tasks[token] = task
                 options = []
-                for address in addresses:
-                    url = f'http://{address}:{self.port}/bridge/{token}'
+                for address, origin in endpoints:
+                    url = f'{origin}/bridge/{token}'
                     svg = io.BytesIO()
                     segno.make(url, micro=False).save(svg, kind='svg', scale=6)
                     options.append({'address': address, 'url': url,
                                     'qr': 'data:image/svg+xml;base64,' + base64.b64encode(svg.getvalue()).decode()})
-                return {'expiresAt': int(task.expires), 'options': options}
+                return {'expiresAt': int(task.expires), 'options': options,
+                        'secure': not warning, 'warning': warning}
             except Exception:
+                if token:
+                    self.tasks.pop(token, None)
                 shutil.rmtree(directory, ignore_errors=True)
                 raise
 
@@ -214,15 +234,40 @@ class XhsQrBridge:
             raise HTTPException(404, '素材不存在')
         return FileResponse(task.files[index], headers=HEADERS)
 
+    async def images_archive(self, token: str):
+        with self.lock:
+            task = self.get(token)
+            if task.kind != 'normal':
+                raise HTTPException(404, '此笔记没有图片')
+            archive = task.directory / 'images.zip'
+            if not archive.exists():
+                pending = task.directory / 'images.zip.tmp'
+                try:
+                    # Images are already compressed. Keep original bytes and note order.
+                    with zipfile.ZipFile(pending, 'w', compression=zipfile.ZIP_STORED) as bundle:
+                        for index, path in enumerate(task.files, 1):
+                            bundle.write(path, arcname=f'{index:02d}{path.suffix}')
+                    pending.replace(archive)
+                finally:
+                    pending.unlink(missing_ok=True)
+        return FileResponse(archive, media_type='application/zip',
+                            filename='lumi-xiaohongshu-images.zip', headers=HEADERS)
+
     async def preview(self, token: str, request: Request):
         try:
             task = self.get(token)
         except HTTPException:
             return HTMLResponse('<meta name="viewport" content="width=device-width"><p>二维码不存在或已过期，请在电脑重新生成。</p>', status_code=410, headers=HEADERS)
-        urls = [str(request.url.replace(query='', fragment='')).rstrip('/') + f'/media/{i}' for i in range(len(task.files))]
+        base_url = str(request.url.replace(query='', fragment='')).rstrip('/')
+        # Use our known public origin instead of trusting arbitrary forwarded
+        # headers. This also keeps every fetched image HTTPS behind the tunnel.
+        if self.tunnel.url and request.url.hostname == self.tunnel.url.removeprefix('https://'):
+            base_url = f'{self.tunnel.url}/bridge/{token}'
+        urls = [base_url + f'/media/{i}' for i in range(len(task.files))]
         data = {'type': task.kind, 'title': task.title, 'content': task.content,
                 'images': urls if task.kind == 'normal' else [], 'video': urls[0] if task.kind == 'video' else '',
-                'expiresAt': int(task.expires)}
+                'expiresAt': int(task.expires),
+                'imagesDownloadUrl': base_url + '/images.zip' if task.kind == 'normal' else ''}
         # Prevent note text from breaking out of the embedded JSON script element.
         payload = json.dumps(data, ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
         media = ('<video controls playsinline preload="metadata" src="' + html.escape(urls[0], quote=True) + '"></video>'

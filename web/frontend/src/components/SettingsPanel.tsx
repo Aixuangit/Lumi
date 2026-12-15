@@ -1,3 +1,4 @@
+import HarnessSettings from './HarnessSettings';
 import { PandaSticker } from './PandaDecor';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -56,6 +57,7 @@ const hhmm = (ts: number) => {
 
 /** 设置（统一入口）：竖＝功能分类（模型配置 / 环境安装 / 更多设置），横＝模型六通道。 */
 export default function SettingsPanel({ onClose }: Props) {
+  const [runtime, setRuntime] = useState('openclaw');
   const [sec, setSec] = useState<Sec>('model');
   const [chan, setChan] = useState<Chan>('chat');
 
@@ -258,6 +260,10 @@ export default function SettingsPanel({ onClose }: Props) {
   const [savedNote, setSavedNote] = useState('');
 
   const saveCurrent = useCallback(async () => {
+    if (chan === 'chat' && runtime !== 'openclaw') {
+      setSavedNote('请使用执行引擎区域的「保存引擎」');
+      return;
+    }
     const rows = chan === 'chat' ? chatRows : chan === 'transcribe' ? transRows : (mediaRows[chan] || []);
     const payload = rows
       .filter((r) => r.slot)
@@ -296,7 +302,7 @@ export default function SettingsPanel({ onClose }: Props) {
       setSaving(false);
       setTimeout(() => setSavedNote(''), 6000);
     }
-  }, [chan, chatRows, transRows, mediaRows, refreshEnv]);
+  }, [chan, runtime, chatRows, transRows, mediaRows, refreshEnv]);
 
   // Esc 关闭
   useEffect(() => {
@@ -554,7 +560,7 @@ export default function SettingsPanel({ onClose }: Props) {
             <button
               className="btn btn-sm btn-primary"
               onClick={() => void saveCurrent()}
-              disabled={saving || sec !== 'model'}
+              disabled={saving || sec !== 'model' || (chan === 'chat' && runtime !== 'openclaw')}
             >
               {saving ? '保存中…' : '保存配置'}
             </button>
@@ -594,7 +600,8 @@ export default function SettingsPanel({ onClose }: Props) {
                 </div>
                 {savedNote ? <div className={`save-note${savedNote.startsWith('保存失败') || savedNote.startsWith('没有') ? ' err' : ''}`}>{savedNote}</div> : null}
 
-                {chan === 'chat' && (
+                {chan === 'chat' && <HarnessSettings onRuntime={setRuntime} />}
+                {chan === 'chat' && runtime === 'openclaw' && (
                   <section className="st-panel active">
                     <div className="panel-top">
                       <span className={`pill ${chatOk ? 'ok' : 'off'}`}><span className="dot" />{chatOk ? '主通道在线' : '未配置'}</span>
@@ -608,7 +615,7 @@ export default function SettingsPanel({ onClose }: Props) {
                     {(() => {
                       // 本机 agent 区块：装了 Claude Code / Gemini CLI 并登录过的用户不需要填 API Key。
                       // 只展示「已装」的行 —— 没装的用户看一眼全是灰的只会困惑。
-                      const shown = localAgents.filter((a) => a.installed);
+                      const shown = localAgents.filter((a) => a.installed && !['codex', 'opencode'].includes(a.id));
                       if (localAgentsErr) return <div className="foot-note">本机 agent 探测失败：{localAgentsErr}</div>;
                       if (!shown.length) return null;
                       const usable = shown.filter((a) => a.supported);
@@ -760,7 +767,7 @@ export default function SettingsPanel({ onClose }: Props) {
         </div>
 
         <div className="settings-foot">
-          ⓘ 环境安装在后台执行，装完自动回写状态；模型配置保存写入 .env（对话经本地网关路由，主备自动降级）。
+          ⓘ 媒体模型与 OpenClaw 配置保存到 .env；Codex / OpenCode 沿用各自 CLI 的登录和模型配置。
         </div>
       </div>
     </div>

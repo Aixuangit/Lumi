@@ -1382,3 +1382,40 @@ textarea.field { resize: vertical; min-height: 90px; }
 .chat-model-picker span { font-size:11px; color:var(--text-secondary); }
 .chat-model-error { margin:4px 10px; color:var(--red); font-size:12px; }
 @media(max-width:600px) { .chat-model-picker select { max-width:155px; } .composer-hint { display:none; } }
+
+/* Profile library and explicit creation context. */
+.profile-library { margin-bottom: 28px; }
+.profile-library-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.profile-library h2 { margin: 0 0 8px; font-size: 24px; }
+.profile-library p, .profile-usage p { color: var(--text-secondary); font-size: 13px; line-height: 1.7; margin: 6px 0 12px; }
+.profile-library-head .btn, .profile-usage .btn { flex-shrink: 0; }
+.profile-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 16px 0 12px; }
+.profile-choice { text-align: left; padding: 15px; border: 1.5px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); color: var(--text); cursor: pointer; }
+.profile-choice.selected { border-color: var(--accent-start); background: color-mix(in srgb, var(--accent-start) 7%, var(--bg-elev)); }
+.profile-choice strong { font-size: 15px; overflow-wrap: anywhere; }
+.profile-choice small { display: block; margin-top: 8px; line-height: 1.6; color: var(--text-secondary); overflow-wrap: anywhere; }
+.profile-badge { display: inline-block; margin-left: 8px; font-size: 11px; color: var(--accent-start); }
+.profile-usage { margin: 16px 0; padding: 16px; display: flex; align-items: center; gap: 16px; }
+.profile-usage p:last-child { margin-bottom: 0; }
+.chat-persona-banner { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 24px; border-bottom: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.chat-persona-banner .btn { flex-shrink: 0; }
+@media (max-width: 680px) {
+  .profile-page { padding: 20px 16px 40px; }
+  .profile-library-head, .profile-head, .profile-usage { flex-wrap: wrap; }
+  .chat-persona-banner { padding: 8px 12px; }
+}
+
+/* Native execution engine settings */
+.harness-settings { margin-bottom: 16px; }
+.harness-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 16px; }
+.harness-fields label { display: flex; flex: 1 1 180px; flex-direction: column; gap: 6px; font-size: 13px; }
+.harness-fields input, .harness-fields select { width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--border, #dedbd3); border-radius: 8px; background: var(--bg, #fff); color: inherit; font: inherit; }
+
+/* Readable document previews in the content library. */
+.outputs-viewer-content { overflow-wrap: anywhere; }
+.outputs-viewer-content > :first-child { margin-top: 0; }
+.outputs-viewer-content img { display: block; max-width: 100%; max-height: 70vh; width: auto; height: auto; object-fit: contain; border-radius: 8px; margin: 12px 0; }
+.outputs-viewer-content table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 13px; }
+.outputs-viewer-content th, .outputs-viewer-content td { padding: 9px 12px; border: 1px solid var(--border); text-align: left; }
+.outputs-viewer-content th { background: var(--surface-2); font-weight: 600; }
+.outputs-viewer-content blockquote { border-left: 3px solid var(--border); margin: 12px 0; padding: 4px 14px; color: var(--text-secondary); }

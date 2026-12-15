@@ -1,23 +1,43 @@
 {
   "manifest_version": 3,
   "name": "保存到 lumi",
-  "version": "0.1.2",
+  "version": "0.2.1",
   "description": "由你主动采集网页、摘录和媒体，保存到本机 lumi 资料库。",
   "permissions": [
     "activeTab",
     "scripting",
     "storage",
-    "contextMenus"
+    "contextMenus",
+    "sidePanel",
+    "tabs"
   ],
   "host_permissions": [
     "http://localhost/*",
-    "http://127.0.0.1/*"
+    "http://127.0.0.1/*",
+    "https://www.xiaohongshu.com/*",
+    "https://xiaohongshu.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.xiaohongshu.com/*",
+        "https://xiaohongshu.com/*"
+      ],
+      "js": [
+        "xiaohongshu.js",
+        "note-button.js"
+      ],
+      "css": [
+        "note-button.css"
+      ],
+      "run_at": "document_idle"
+    }
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "保存到 lumi"
+    "default_title": "打开 Lumi 采集侧边栏"
   },
   "options_page": "options.html",
   "icons": {
@@ -29,6 +49,13 @@
     "https://*.xhslink.cn/*",
     "https://xhslink.cn/*",
     "https://*.xhslink.com/*",
-    "https://xhslink.com/*"
-  ]
+    "https://xhslink.com/*",
+    "https://open.feishu.cn/*",
+    "https://*.xhscdn.com/*",
+    "https://*.xhsimg.com/*"
+  ],
+  "minimum_chrome_version": "116",
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
 }

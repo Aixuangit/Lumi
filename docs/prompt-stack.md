@@ -11,7 +11,7 @@ Layer 3: CONTEXT.md      项目路径信息（sync.sh 自动生成，包含 outp
 Layer 4: SKILL           被触发时加载 SKILL.md + 按需读取 references/ 下的文件
 ```
 
-> **画像（Profile）如何进入 prompt**：不再写全局 USER.md（会有并发竞态）。CLI 与 Web 统一把画像**作为消息内联**传入，由 OpenClaw 按 AGENTS.md 自行读取 `profiles/<X>/` 并凝练。每个请求自包含，无全局文件污染。
+> **画像（Profile）如何进入 prompt**：不再写全局 USER.md（会有并发竞态）。CLI 与 Web 统一把画像**作为消息内联**传入，每轮直接携带 `profiles/<X>/` 中已保存的六维资料，由 OpenClaw 按任务凝练。每个请求自包含，无全局文件污染。
 > - **Web / skill**（单轮）：每条消息前缀 `我当前使用的画像是「X」。`（`lumi/persona.py:persona_prefix`）。
 > - **CLI `lumi chat`**（多轮交互）：选画像后经 `openclaw chat --message "<同一前缀>"` 注入为**初始消息**，画像随 session 历史留存供后续 turn 沿用（超长会话被压缩后可能丢，属已知取舍）。
 > - 三入口的画像逻辑统一收敛到 `lumi/persona.py`（`list_personas` / `load_profile_text` / `persona_prefix`）。

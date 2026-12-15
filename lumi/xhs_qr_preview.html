@@ -1,20 +1,15 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>lumi · 小红书扫码发布</title>
-<style>body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f6;color:#222}main{max-width:480px;margin:auto;padding:20px 20px 130px;background:white;min-height:100vh;box-sizing:border-box}img,video{width:100%;border-radius:12px;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}footer{position:fixed;bottom:0;background:white;left:0;right:0;padding:16px;text-align:center;border-top:1px solid #ddd}button{border:0;border-radius:12px;background:#ff2442;color:white;padding:14px 24px;font-size:16px;cursor:pointer}button:disabled{opacity:.5}p{font-size:14px;line-height:1.6}#message{color:#555}#guide{background:#fff1db;padding:12px;border-radius:12px}</style></head>
-<body><main><p>lumi · 手机扫码发布</p><!--MEDIA--><h2><!--TITLE--></h2><pre><!--CONTENT--></pre><p id="guide" hidden>请点击右上角菜单，选择“在浏览器打开”。iPhone 建议使用 Safari，安卓使用系统浏览器或 Chrome。</p><p id="message">请确认素材和文案，再打开小红书。电脑需保持运行，手机和电脑需在同一 Wi-Fi。</p></main><footer><button id="launch">打开小红书</button><p>请在 App 内检查内容并确认发布</p></footer>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f6;color:#222}main{max-width:480px;margin:auto;padding:20px 20px 130px;background:white;min-height:100vh;box-sizing:border-box}img,video{width:100%;border-radius:12px;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}footer{position:fixed;bottom:0;background:white;left:0;right:0;padding:16px;text-align:center;border-top:1px solid #ddd}button{border:0;border-radius:12px;background:#ff2442;color:white;padding:14px 24px;font-size:16px;cursor:pointer}button:disabled{opacity:.5}p{font-size:14px;line-height:1.6}#message{color:#555}#save-all{margin:8px 0}#save-message{background:#f6f6f6;padding:12px;border-radius:12px}.copy-actions{display:flex;gap:8px;flex-wrap:wrap}.copy-actions button{font-size:14px;padding:10px 16px}#manual-copy{width:100%;box-sizing:border-box;min-height:110px;font:inherit}#guide{background:#fff1db;padding:12px;border-radius:12px}</style></head>
+<body><main><p>lumi · 手机扫码发布</p><p id="guide" hidden>请点击右上角菜单，选择“在浏览器打开”。iPhone 建议使用 Safari，安卓使用系统浏览器或 Chrome。</p><section id="ios-help" hidden><p id="ios-steps"></p><button id="save-all" type="button" hidden>一键下载全部图片（ZIP）</button><p id="save-message" role="status" hidden></p><div class="copy-actions"><button id="copy-title" type="button">复制标题</button><button id="copy-content" type="button">复制正文和话题</button></div><p id="copy-message" role="status"></p><textarea id="manual-copy" aria-label="待复制文案" readonly hidden></textarea></section><!--MEDIA--><h2><!--TITLE--></h2><pre><!--CONTENT--></pre><p id="message" role="status">请确认素材和文案，再打开小红书。电脑需保持运行并联网；HTTPS 链接无需同一 Wi-Fi。</p></main><footer><button id="launch">打开小红书</button><p>请在 App 内检查内容并确认发布</p></footer>
 <script>
 const note = /*NOTE_DATA*/;
-function iosTopics(text) {
-  return text.replace(/(^|[\s])#([^\s#\[\]，。！？,!?]+)/g, (all, prefix, name, offset, whole) =>
-    whole.slice(offset + all.length, offset + all.length + 5) === '[话题]#' ? all : prefix + '#' + name + '[话题]#');
+function isIos(ua, platform = '', touchPoints = 0) {
+  return /iPhone|iPad|iPod/i.test(ua) || (platform === 'MacIntel' && touchPoints > 1);
 }
 function buildXhsRoute(note, ua, platform = '', touchPoints = 0) {
-  const ios = /iPhone|iPad|iPod/i.test(ua) || (platform === 'MacIntel' && touchPoints > 1);
-  if (ios) {
-    const attach = {note_title: note.title, note_text: iosTopics(note.content), note_text_v2: {content: iosTopics(note.content)}, now_edit_info: {tti_open_keyboard: false}};
-    if (note.type === 'video') attach.video_resources = {video_url: note.video};
-    else { attach.image_resources = note.images.map(url => ({image_url: url, url, imageUrl: url, uri: url})); attach.images = note.images; }
-    const schema = 'xhsdiscover://post_new_note?attach=' + encodeURIComponent(JSON.stringify(attach)) + '&page=' + encodeURIComponent(JSON.stringify({page_type: note.type === 'video' ? 'video_publish' : 'photo_publish'})) + '&source=' + encodeURIComponent(JSON.stringify({type: 'system_album_other', externalSource: 'rednote_publish_direct', extraInfo: {subType: 'external_app'}}));
-    return 'https://oia.xiaohongshu.com/oia?deeplink=' + encodeURIComponent(schema);
+  if (isIos(ua, platform, touchPoints)) {
+    // Opens the picker only. Remote media and text are not imported by this route.
+    return 'https://oia.xiaohongshu.com/oia?deeplink=' + encodeURIComponent('xhsdiscover://post_new_note');
   }
   if (!/Android|Adr/i.test(ua)) return null;
   const info = {title: {value: note.title}, content: {value: note.content}};
@@ -27,18 +22,106 @@ function buildXhsRoute(note, ua, platform = '', touchPoints = 0) {
 const ua = navigator.userAgent;
 const message = document.getElementById('message');
 const launch = document.getElementById('launch');
+const saveAll = document.getElementById('save-all');
+const saveMessage = document.getElementById('save-message');
+let shareFiles = null;
+const zipGuide = '下载后，在“文件”App 的下载目录中轻点 ZIP 解压，打开文件夹，选择全部图片 → 分享 → 存储图像。下载 ZIP 本身不会将图片存入照片。';
+const ios = isIos(ua, navigator.platform, navigator.maxTouchPoints);
+if (ios) {
+  document.getElementById('ios-help').hidden = false;
+  document.getElementById('ios-steps').textContent = note.type === 'video'
+    ? 'iPhone / iPad：先将视频保存到照片；若播放器没有保存选项，请在 Safari 打开视频后使用分享菜单保存。分别复制标题和正文，再打开小红书选择视频，在编辑页粘贴文案。此跳转不会自动导入素材或文案。'
+    : 'iPhone / iPad：先用下方按钮批量保存图片，也可长按单张图片保存到照片。分别复制标题和正文，再打开小红书选择已保存的图片，在编辑页粘贴文案。此跳转不会自动导入素材或文案。';
+  launch.textContent = note.type === 'video' ? '打开小红书，选择视频' : '打开小红书，选择图片';
+  message.textContent = '请先保存素材并复制文案。电脑需保持运行。HTTPS 链接可跨网络访问；局域网 HTTP 链接需同一 Wi-Fi。';
+}
+if (ios && note.type === 'normal' && note.images.length) {
+  saveAll.hidden = false;
+  saveMessage.hidden = false;
+  saveMessage.textContent = zipGuide;
+  // File sharing requires a secure context. The usual LAN HTTP URL uses ZIP.
+  if (window.isSecureContext && navigator.share && navigator.canShare) {
+    saveAll.disabled = true;
+    saveAll.textContent = '正在准备全部图片…';
+    saveMessage.textContent = '正在加载图片，准备完成后点击按钮，在系统分享面板选择“存储图像”。';
+    Promise.all(note.images.map(async (url, index) => {
+      const response = await fetch(url, {cache: 'no-store'});
+      if (!response.ok) throw new Error('图片下载失败');
+      const blob = await response.blob();
+      const extensions = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'};
+      const extension = extensions[blob.type];
+      if (!extension) throw new Error('图片类型不支持系统分享');
+      return new File([blob], String(index + 1).padStart(2, '0') + '.' + extension, {type: blob.type});
+    })).then(files => {
+      if (navigator.canShare({files})) {
+        shareFiles = files;
+        saveAll.textContent = '保存全部图片到相册';
+        saveMessage.textContent = '点击后在系统分享面板选择“存储图像”；若显示小红书，也可尝试直接分享图片。请在照片或小红书中检查图片数量。';
+      } else {
+        saveAll.textContent = '一键下载全部图片（ZIP）';
+        saveMessage.textContent = '当前浏览器不支持批量图片分享，请使用最新版 Safari，或下载压缩包。' + zipGuide;
+      }
+    }).catch(() => {
+      saveAll.textContent = '一键下载全部图片（ZIP）';
+      saveMessage.textContent = '无法准备系统分享，仍可下载全部图片。' + zipGuide;
+    }).finally(() => {saveAll.disabled = checkExpiry();});
+  }
+}
+saveAll.addEventListener('click', async () => {
+  if (checkExpiry()) return;
+  if (embedded) {document.getElementById('guide').hidden = false; return;}
+  if (shareFiles) {
+    try {
+      // Preload before the click so downloading cannot consume Safari's user gesture.
+      await navigator.share({files: shareFiles});
+      saveMessage.textContent = '系统分享面板已关闭，请到照片或小红书确认全部图片。';
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        saveMessage.textContent = '已取消，尚未确认保存。可再次点击批量保存。';
+      } else {
+        shareFiles = null;
+        saveAll.textContent = '一键下载全部图片（ZIP）';
+        saveMessage.textContent = '系统分享未完成，请点击按钮下载图片压缩包。' + zipGuide;
+      }
+    }
+    return;
+  }
+  saveMessage.textContent = zipGuide;
+  const link = document.createElement('a');
+  link.href = note.imagesDownloadUrl; link.download = 'lumi-xiaohongshu-images.zip';
+  document.body.appendChild(link); link.click(); link.remove();
+});
+async function copyText(text, label) {
+  const status = document.getElementById('copy-message');
+  const field = document.getElementById('manual-copy');
+  try {
+    if (!navigator.clipboard || !window.isSecureContext) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(text);
+    field.hidden = true;
+    status.textContent = label + '已复制，请到小红书粘贴。';
+  } catch {
+    // The LAN preview uses HTTP, so Safari may require selection-based copying.
+    field.hidden = false; field.value = text; field.focus(); field.select(); field.setSelectionRange(0, text.length);
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch {}
+    field.hidden = copied;
+    status.textContent = copied ? label + '已复制，请到小红书粘贴。' : '请长按下方已选中的文案，选择“复制”。';
+  }
+}
+document.getElementById('copy-title').addEventListener('click', () => copyText(note.title, '标题'));
+document.getElementById('copy-content').addEventListener('click', () => copyText(note.content, '正文和话题'));
 const embedded = /MicroMessenger|wxwork|WeCom|Weibo|DingTalk|AlipayClient|;\s*wv\b/i.test(ua);
 if (embedded) document.getElementById('guide').hidden = false;
-function checkExpiry() {if (Date.now() >= note.expiresAt * 1000) {launch.disabled = true; message.textContent = '二维码已过期，请在电脑重新生成。'; return true;} return false;}
+function checkExpiry() {if (Date.now() >= note.expiresAt * 1000) {launch.disabled = true; saveAll.disabled = true; message.textContent = '二维码已过期，请在电脑重新生成。'; return true;} return false;}
 checkExpiry(); setInterval(checkExpiry, 1000);
 launch.addEventListener('click', () => {
   if (checkExpiry()) return;
   if (embedded) {document.getElementById('guide').hidden = false; return;}
   const url = buildXhsRoute(note, ua, navigator.platform, navigator.maxTouchPoints);
   if (!url) {message.textContent = '请用 iPhone 或安卓手机浏览器打开此页面。'; return;}
-  message.textContent = '正在请求打开小红书，请在 App 内检查内容。';
+  message.textContent = ios ? '正在打开小红书，请选择已保存的素材，并在编辑页粘贴标题和正文。' : '正在请求打开小红书，请在 App 内检查内容。';
   // Keep navigation in the user gesture; Safari requires an explicit anchor click.
   const link = document.createElement('a'); link.href = url; document.body.appendChild(link); link.click(); link.remove();
-  setTimeout(() => {if (!document.hidden) message.textContent = '若未打开，请确认已安装小红书并使用系统浏览器。若素材未带入，可能是 App 无法读取局域网素材，请检查本地网络权限；此页面不代表发布成功。';}, 2500);
+  setTimeout(() => {if (!document.hidden) message.textContent = ios ? '若未打开，请确认已安装小红书并使用 Safari。打开后需手动选择已保存的素材、粘贴文案。' : '若未打开，请确认已安装小红书并使用系统浏览器。若素材未带入，可能是 App 无法读取局域网素材，请检查本地网络权限；此页面不代表发布成功。';}, 2500);
 });
 </script></body></html>

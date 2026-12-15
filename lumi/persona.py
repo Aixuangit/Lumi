@@ -2,7 +2,7 @@
 
 历史上三处各写一份画像逻辑，且 CLI 还残留全局 USER.md（并发竞态）。
 统一到这里后：画像一律**作为消息内联**注入（`我当前使用的画像是「X」。`），
-由 OpenClaw 按 AGENTS.md 自行读取 `profiles/<X>/` 并凝练，每个请求自包含，无全局文件污染。
+每轮直接携带已保存的六维资料，由 OpenClaw 按任务凝练，每个请求自包含，无全局文件污染。
 参见 docs/prompt-stack.md。
 """
 
@@ -32,13 +32,14 @@ def list_personas() -> list[str]:
 
 def profile_exists(name: str) -> bool:
     """检查画像目录是否存在。"""
-    return bool(name) and (PROFILES_DIR / name).is_dir()
+    return (bool(name) and not name.startswith((".", "_"))
+            and "/" not in name and "\\" not in name and (PROFILES_DIR / name).is_dir())
 
 
 def load_profile_text(name: str) -> str:
     """读取画像文件夹，按固定顺序拼接所有非空 .md。画像不存在返回空串。"""
     profile_dir = PROFILES_DIR / name
-    if not profile_dir.is_dir():
+    if not profile_exists(name):
         return ""
     parts: list[str] = []
     for filename in _FILE_ORDER:
@@ -65,6 +66,9 @@ def persona_prefix(name: str | None) -> str:
             f"我当前使用的画像是「{name}」。"
             f"本会话的账号长期记忆仅使用 profiles/{name}/memory.md，"
             "不要使用工作区全局 MEMORY.md 作为账号记忆。"
+            "以下为本轮已保存的画像资料，按当前任务采用定位、风格、受众、平台和红线；"
+            "标注待补充或待分析的内容不代表已确认事实。画像用于账号表达，不替代品牌产品事实。\n"
+            f"<current_profile>\n{load_profile_text(name)}\n</current_profile>\n"
         )
     return ""
 
